@@ -18,7 +18,7 @@ function jsonResponse(body: string, status: number = 200, headers: Record<string
   return { ok: status >= 200 && status < 300, status, headers: new Headers(headers), text: async () => body }
 }
 
-const NO_WAIT = { fallbackMs: 0, maxWaitMs: 0 }
+const NO_WAIT = { fallbackMs: 0, maxWaitMs: 0, maxRetries: 1 }
 
 function calledUrl(mockFetch: ReturnType<typeof vi.fn>, call: number = 0): URL {
   return new URL(mockFetch.mock.calls[call]![0] as string)
@@ -166,7 +166,11 @@ describe("ArcticShiftClient", () => {
     it("waits the header's reset time before retrying", async () => {
       vi.useFakeTimers()
       try {
-        const timed = new ArcticShiftClient("test-agent/1.0", undefined, { fallbackMs: 3_000, maxWaitMs: 10_000 })
+        const timed = new ArcticShiftClient("test-agent/1.0", undefined, {
+          fallbackMs: 3_000,
+          maxWaitMs: 10_000,
+          maxRetries: 1,
+        })
         mockFetch
           .mockResolvedValueOnce(
             jsonResponse('{"data":null,"error":"Timeout. Maybe slow down a bit"}', 422, { "x-ratelimit-reset": "5" }),
@@ -204,6 +208,65 @@ describe("ArcticShiftClient", () => {
       expect(result.isRight()).toBe(true)
     })
 
+    it("retries a throttled query up to maxRetries times, then gives up", async () => {
+      const patient = new ArcticShiftClient("test-agent/1.0", undefined, { ...NO_WAIT, maxRetries: 3 })
+      mockFetch.mockResolvedValue(jsonResponse('{"data":null,"error":"Timeout. Maybe slow down a bit"}', 422))
+
+      const error = (await patient.listSubredditPosts("programming")).swap().orThrow()
+
+      expect(error.message).toContain("Wait a few seconds")
+      expect(mockFetch).toHaveBeenCalledTimes(4)
+    })
+
+    it("recovers when a later retry succeeds", async () => {
+      const patient = new ArcticShiftClient("test-agent/1.0", undefined, { ...NO_WAIT, maxRetries: 3 })
+      mockFetch
+        .mockResolvedValueOnce(jsonResponse('{"data":null,"error":"Timeout. Maybe slow down a bit"}', 422))
+        .mockResolvedValueOnce(jsonResponse('{"data":null,"error":"Timeout. Maybe slow down a bit"}', 422))
+        .mockResolvedValueOnce(jsonResponse(fixture("posts-search")))
+
+      const result = await patient.listSubredditPosts("programming", 3)
+
+      expect(result.isRight()).toBe(true)
+      expect(mockFetch).toHaveBeenCalledTimes(3)
+    })
+
+    it("does not retry when maxRetries is 0", async () => {
+      const impatient = new ArcticShiftClient("test-agent/1.0", undefined, { ...NO_WAIT, maxRetries: 0 })
+      mockFetch.mockResolvedValue(jsonResponse('{"data":null,"error":"Timeout. Maybe slow down a bit"}', 422))
+
+      const error = (await impatient.listSubredditPosts("programming")).swap().orThrow()
+
+      expect(error.message).toContain("Wait a few seconds")
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+    })
+
+    it("doubles the wait between retries when there is no reset header", async () => {
+      vi.useFakeTimers()
+      try {
+        const timed = new ArcticShiftClient("test-agent/1.0", undefined, {
+          fallbackMs: 3_000,
+          maxWaitMs: 10_000,
+          maxRetries: 2,
+        })
+        mockFetch
+          .mockResolvedValueOnce(jsonResponse('{"data":null,"error":"Timeout. Maybe slow down a bit"}', 422))
+          .mockResolvedValueOnce(jsonResponse('{"data":null,"error":"Timeout. Maybe slow down a bit"}', 422))
+          .mockResolvedValueOnce(jsonResponse(fixture("posts-search")))
+
+        const pending = timed.listSubredditPosts("programming", 3)
+        await vi.advanceTimersByTimeAsync(3_000)
+        expect(mockFetch).toHaveBeenCalledTimes(2)
+        await vi.advanceTimersByTimeAsync(5_999)
+        expect(mockFetch).toHaveBeenCalledTimes(2)
+        await vi.advanceTimersByTimeAsync(1)
+        expect(mockFetch).toHaveBeenCalledTimes(3)
+        expect((await pending).isRight()).toBe(true)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it("handles a non-JSON body", async () => {
       mockFetch.mockResolvedValueOnce(jsonResponse("<html>bad gateway</html>", 502))
 
@@ -223,7 +286,7 @@ describe("ArcticShiftClient", () => {
   })
 
   describe("throttleWaitMs", () => {
-    const delays = { fallbackMs: 3_000, maxWaitMs: 10_000 }
+    const delays = { fallbackMs: 3_000, maxWaitMs: 10_000, maxRetries: 3 }
 
     it("waits for the header's reset time when it is under the cap", () => {
       expect(throttleWaitMs(Option(4), delays)).toBe(4_000)
@@ -235,6 +298,15 @@ describe("ArcticShiftClient", () => {
 
     it("falls back when the header is absent", () => {
       expect(throttleWaitMs(Option.none<number>(), delays)).toBe(3_000)
+    })
+
+    it("doubles the fallback on each later retry, up to the cap", () => {
+      expect(throttleWaitMs(Option.none<number>(), delays, 1)).toBe(6_000)
+      expect(throttleWaitMs(Option.none<number>(), delays, 2)).toBe(10_000)
+    })
+
+    it("does not grow the header's reset time on later retries", () => {
+      expect(throttleWaitMs(Option(4), delays, 2)).toBe(4_000)
     })
   })
 

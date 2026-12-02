@@ -154,6 +154,7 @@ Write tools need Reddit's API, so they need OAuth credentials plus `REDDIT_USERN
 | `REDDIT_CACHE`          | No       | `on`           | In-memory caching of read requests: `on`, `off`                       |
 | `REDDIT_CACHE_MAX_MB`   | No       | `50`           | Cache size cap in MB (LRU eviction beyond this)                       |
 | `REDDIT_MAX_RETRIES`    | No       | `3`            | Retries on HTTP 429 with Retry-After backoff (`0` to disable)         |
+| `ARCTIC_MAX_RETRIES`    | No       | `1`            | Retries of a throttled Arctic Shift query (`0` to disable)            |
 
 Credentials are optional. See [Keyless Mode](#keyless-mode) for what works without them.
 

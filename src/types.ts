@@ -48,6 +48,8 @@ export type RedditClientConfig = {
   readonly botDisclosure?: BotDisclosureConfig
   readonly cache?: CacheConfig
   readonly retry?: RetryConfig
+  /** Retries of a throttled Arctic Shift (keyless archive) query. 0 disables retrying. Default 1. */
+  readonly archiveMaxRetries?: number
 }
 
 export type RedditUser = {
