@@ -326,7 +326,15 @@ export class RedditClient {
           "Please modify your content and try again.",
       )
     }
+  }
 
+  // Called only after Reddit accepts the write, so a failed attempt can be retried with the same text.
+  private rememberContent(content: string, subreddit?: string): void {
+    if (!this.safeMode.enabled || !this.safeMode.duplicateCheck) {
+      return
+    }
+
+    const hash = this.hashContent(content)
     this.recentContentRecords = [
       ...this.recentContentRecords,
       { hash, subreddit: subreddit ?? "", timestamp: Date.now() },
@@ -822,6 +830,7 @@ export class RedditClient {
       if (postId === undefined) {
         throw new ApiError("No post ID returned from Reddit")
       }
+      this.rememberContent(title + content, subreddit)
 
       return (await this.getPost(postId, targetSubreddit)).orThrow((e) => e)
     })
@@ -882,6 +891,7 @@ export class RedditClient {
 
       if (json.json.data?.things !== undefined && json.json.data.things.length > 0) {
         const commentData = json.json.data.things[0].data
+        this.rememberContent(content)
         const author = this.username ?? "[unknown]"
         return {
           id: commentData.id,
@@ -992,6 +1002,7 @@ export class RedditClient {
         throw new ApiError(`Reddit API errors: ${errors}`)
       }
 
+      this.rememberContent(newText)
       return true
     })
 

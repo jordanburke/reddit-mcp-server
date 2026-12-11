@@ -1699,6 +1699,31 @@ describe("RedditClient", () => {
       const post = result2.orThrow()
       expect(post.id).toBe("post2")
     })
+
+    it("lets a write Reddit rejected be retried with the same content", async () => {
+      const clientWithSafeMode = new RedditClient({
+        ...mockConfig,
+        safeMode: { enabled: true, mode: "standard", writeDelayMs: 0, duplicateCheck: true, maxRecentHashes: 10 },
+      })
+
+      mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ access_token: "t", expires_in: 3600 }) })
+      mockFetch.mockResolvedValueOnce({ ok: false, status: 500 })
+      const failed = await clientWithSafeMode.replyToPost("t1_abc123", "Same reply")
+      expect(failed.isLeft()).toBe(true)
+
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          json: { data: { things: [{ data: { id: "r1", subreddit: "test", permalink: "/r/test/comments/p/r1" } }] } },
+        }),
+      })
+      const retried = await clientWithSafeMode.replyToPost("t1_abc123", "Same reply")
+      expect(retried.isRight()).toBe(true)
+
+      // Once accepted, the same text is a duplicate again.
+      const again = await clientWithSafeMode.replyToPost("t1_abc123", "Same reply")
+      expect(again.swap().orThrow()._tag).toBe("ValidationError")
+    })
   })
 
   describe("editComment", () => {
