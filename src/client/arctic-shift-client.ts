@@ -50,13 +50,15 @@ const CURSOR_PATTERN = /^\d{9,10}$/
 // Arctic answers 429, or "Timeout. Maybe slow down a bit", when it is throttling (keyword
 // search especially). Its X-RateLimit-Reset header gives seconds until the window resets, but
 // the limit is load-based and a retry usually succeeds well before that, so the wait is capped.
-export type ThrottleDelays = { readonly fallbackMs: number; readonly maxWaitMs: number }
-const THROTTLE_DELAYS: ThrottleDelays = { fallbackMs: 3_000, maxWaitMs: 10_000 }
+// maxRetries is how many times a throttled query is retried (ARCTIC_MAX_RETRIES, default 1).
+export type ThrottleDelays = { readonly fallbackMs: number; readonly maxWaitMs: number; readonly maxRetries: number }
+export const THROTTLE_DELAYS: ThrottleDelays = { fallbackMs: 3_000, maxWaitMs: 10_000, maxRetries: 1 }
 
-// How long to wait before the one retry: the header's reset time, capped; else the fallback.
-export function throttleWaitMs(resetSeconds: Option<number>, delays: ThrottleDelays): number {
+// How long to wait before retry number `attempt` (0-based): the header's reset time, capped;
+// else the fallback, doubled on each later retry and capped.
+export function throttleWaitMs(resetSeconds: Option<number>, delays: ThrottleDelays, attempt: number = 0): number {
   return resetSeconds.fold(
-    () => delays.fallbackMs,
+    () => Math.min(delays.fallbackMs * 2 ** attempt, delays.maxWaitMs),
     (seconds) => Math.min(seconds * 1000, delays.maxWaitMs),
   )
 }
@@ -169,7 +171,7 @@ export class ArcticShiftClient {
   }
 
   // GET an Arctic Shift endpoint and return its `data`. Throws a typed RedditError on failure.
-  private async request<T>(path: string, params: Record<string, string>, retried: boolean = false): Promise<T> {
+  private async request<T>(path: string, params: Record<string, string>, attempt: number = 0): Promise<T> {
     const url = `${BASE_URL}${path}?${new URLSearchParams(params)}`
     const cached = this.cache?.get(url)
     // Only successes are cached, so a cached entry never needs its rate-limit headers.
@@ -183,9 +185,11 @@ export class ArcticShiftClient {
     if (status < 200 || status >= 300 || json.error !== undefined || json.data === null) {
       const detail = (json.error ?? `HTTP ${status}`).slice(0, ERROR_TEXT_MAX_LENGTH)
       if (status === 429 || /timeout|timed out/i.test(detail)) {
-        if (!retried) {
-          await new Promise((resolve) => setTimeout(resolve, throttleWaitMs(resetSeconds, this.throttleDelays)))
-          return this.request<T>(path, params, true)
+        if (attempt < this.throttleDelays.maxRetries) {
+          await new Promise((resolve) =>
+            setTimeout(resolve, throttleWaitMs(resetSeconds, this.throttleDelays, attempt)),
+          )
+          return this.request<T>(path, params, attempt + 1)
         }
         throw new HttpError(status, throttleMessage(status, resetSeconds))
       }
