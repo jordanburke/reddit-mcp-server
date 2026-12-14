@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.4] - 2026-12-14
+
+### Fixed
+
+- The Claude Desktop extension no longer exits at launch when its optional settings are left blank (#48). Desktop fills a setting's `${user_config.<key>}` placeholder only from a saved value or a default, and no setting had a default, so the placeholder text reached the server: Safe Mode failed validation and the server exited; with Safe Mode set, the placeholder credentials failed every read with a 401. Every setting in `manifest.json` now has a default, and the server treats an unfilled placeholder as unset. Blank settings now start keyless and read-only
+
+### Changed
+
+- Every dependency is updated to its latest release: functype 2.6.0, somamcp 2.14.0, and the latest patches of `@types/node`, msw, rimraf, tsdown and tsx. Fresh npm installs already resolved functype 2.6.0 and somamcp 2.14.0; the `.mcpb` bundle and the Docker image now ship them too
+
 ## [2.0.3] - 2026-11-26
 
 ### Changed
