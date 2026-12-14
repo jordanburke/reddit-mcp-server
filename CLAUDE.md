@@ -222,7 +222,7 @@ Listing tools (`get_top_posts`, `browse_subreddit`, `search_reddit`, `get_user_p
 
 ## Environment Setup
 
-Environment variables (every one is read through `readEnv` in `src/utils/env.ts`, so a blank `KEY=` line counts as unset, matching a copied `.env.example`):
+Environment variables (every one is read through `readEnv` in `src/utils/env.ts`, so a blank `KEY=` line counts as unset, matching a copied `.env.example`; so does an unfilled Claude Desktop `${user_config.<key>}` placeholder, though every `manifest.json` setting should still carry a `default`):
 
 ```bash
 # Reddit API Credentials (optional — without them, reads are keyless: RSS feeds + the Arctic Shift archive)
