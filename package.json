@@ -72,19 +72,19 @@
   "dependencies": {
     "dotenv": "^18.0.10",
     "fast-xml-parser": "^5.12.1",
-    "functype": "^2.2.2",
-    "somamcp": "^2.11.1",
+    "functype": "^2.6.0",
+    "somamcp": "^2.14.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^26.6.10",
+    "@types/node": "^26.6.12",
     "ajv-cli": "^5.0.0",
     "cross-env": "^10.1.0",
-    "msw": "^3.0.7",
-    "rimraf": "^6.1.4",
+    "msw": "^3.0.10",
+    "rimraf": "^6.1.5",
     "ts-builds": "^5.0.0",
-    "tsdown": "^0.23.7",
-    "tsx": "^4.23.15"
+    "tsdown": "^0.23.10",
+    "tsx": "^4.23.16"
   },
   "packageManager": "pnpm@12.15.0+sha512.b3951d6d6ff4a9f13dc7cf56cd28d2b8eb37dbcc9c68e52e1e1191873ea9f82a017287ab50baadc5ccc494f036c67c0e47eb13608c2fa36f47711b61ea128e61"
 }
