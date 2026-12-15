@@ -251,6 +251,27 @@ describe("RssClient", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1)
   })
 
+  it("drops expired entries when caching a new feed", async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => fixtureXml,
+    })
+    const now = vi.spyOn(Date, "now").mockReturnValue(0)
+
+    const client = new RssClient("TestAgent/1.0")
+    await client.fetchSubredditPosts("programming", "hot")
+    now.mockReturnValue(30_000)
+    await client.fetchSubredditPosts("science", "hot")
+    now.mockReturnValue(60_000) // "programming" has just expired, "science" has not
+    await client.fetchSubredditPosts("space", "hot")
+
+    expect([...client["cache"].keys()]).toEqual([
+      "https://www.reddit.com/r/science/.rss",
+      "https://www.reddit.com/r/space/.rss",
+    ])
+  })
+
   it("does not cache error responses", async () => {
     mockFetch
       .mockResolvedValueOnce({ ok: false, status: 503, statusText: "Service Unavailable" })

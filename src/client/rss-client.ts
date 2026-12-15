@@ -164,7 +164,12 @@ export class RssClient {
       const afterCursor = hasMore ? `t3_${items[items.length - 1]!.id}` : undefined
       const page: Page<RedditPost> = { items, source: "rss" as const, ...(afterCursor ? { after: afterCursor } : {}) }
 
-      this.cache.set(url, { page, expiresAt: Date.now() + RSS_CACHE_TTL_MS })
+      // Drop expired entries so the map holds at most one TTL's worth of distinct feeds.
+      const now = Date.now()
+      this.cache.forEach((entry, key) => {
+        if (entry.expiresAt <= now) this.cache.delete(key)
+      })
+      this.cache.set(url, { page, expiresAt: now + RSS_CACHE_TTL_MS })
       return page
     })
 
