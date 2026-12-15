@@ -1643,7 +1643,7 @@ server.addTool({
       .array(z.string())
       .min(1)
       .describe(
-        "Base36 comment ids to expand, taken from a 'more' node returned by get_post_comments (not arbitrary ids).",
+        "Base36 comment ids to expand, taken from a 'more' node returned by get_post_comments (not arbitrary ids). Send at most 100 per call.",
       ),
   }),
   execute: async (args) => {

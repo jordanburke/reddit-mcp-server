@@ -1152,6 +1152,12 @@ export class RedditClient {
     const context = `Failed to expand comments for ${linkId}`
 
     const attempt = await Try.async(async (): Promise<readonly RedditComment[]> => {
+      // Only Reddit has this cap: the archive used in keyless mode takes up to 500 ids.
+      if (commentIds.length > 100) {
+        throw new ValidationError(
+          `Reddit expands at most 100 comment ids per call, got ${commentIds.length}. Split them into several calls.`,
+        )
+      }
       const params = new URLSearchParams({
         api_type: "json",
         link_id: normalizeFullname(linkId, "t3"),
