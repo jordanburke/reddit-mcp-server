@@ -44,7 +44,7 @@ import type {
   UserContent,
 } from "../types"
 import { normalizeFullname, normalizeSubreddit, normalizeThingId, normalizeUsername } from "../utils/reddit-identifiers"
-import { ArcticShiftClient, isArchiveCursor } from "./arctic-shift-client"
+import { ArcticShiftClient } from "./arctic-shift-client"
 import type { RedditError } from "./errors"
 import {
   ApiError,
@@ -66,7 +66,6 @@ import {
   parseUserSearchData,
 } from "./reddit-parsers"
 import { ResponseCache } from "./response-cache"
-import { RssClient } from "./rss-client"
 
 // Extract Reddit's pagination cursors from a listing's `data`. Reddit returns `after`/`before`
 // as a fullname string or null; we surface only present string cursors (no undefined keys, so
@@ -96,9 +95,8 @@ export class RedditClient {
   private readonly botDisclosure: BotDisclosureConfig
   private readonly cache?: ResponseCache
   private readonly retry: RetryConfig
-  private readonly rssClient: RssClient
   private readonly arctic: ArcticShiftClient
-  // No OAuth credentials: reads go to RSS (ranked listings) and the Arctic Shift archive.
+  // No OAuth credentials: reads go to the Arctic Shift archive.
   readonly keyless: boolean
 
   // Mutable state — inherent to a stateful HTTP client with token refresh
@@ -137,7 +135,6 @@ export class RedditClient {
 
     this.retry = config.retry ?? { maxRetries: 3, baseDelayMs: 1000, maxDelayMs: 60000 }
     this.keyless = this.authMode === "anonymous" || (this.authMode === "auto" && !this.hasCredentials)
-    this.rssClient = new RssClient(this.userAgent)
     this.arctic = new ArcticShiftClient(this.userAgent, this.cache)
   }
 
@@ -412,38 +409,23 @@ export class RedditClient {
     return Left(
       new NotAuthenticatedError(
         `${tool} requires OAuth credentials (REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET). ` +
-          "Keyless mode (RSS feeds and the Arctic Shift archive) cannot provide it.",
+          "Keyless mode (the Arctic Shift archive) cannot provide it.",
       ),
     )
   }
 
-  // Keyless listings. "new" on a single subreddit comes straight from the Arctic Shift archive.
-  // Ranked sorts (and the home feed) use RSS, which Reddit retires on 2026-11-13; when RSS fails
-  // for a single subreddit, fall back to the archive's newest posts and say ranking is lost.
+  // Keyless listings come from the Arctic Shift archive, which only knows newest-first.
   private async keylessListing(
     subreddit: string,
     sort: string,
-    timeFilter: string,
     limit: number,
     after?: string,
   ): Promise<Either<RedditError, Page<RedditPost>>> {
-    const archivable = subreddit.trim() !== "" && !subreddit.includes("+")
-    if (sort === "new" && archivable) {
-      return this.arctic.listSubredditPosts(subreddit, limit, after)
-    }
-    const rss = await this.rssClient.fetchSubredditPosts(subreddit, sort, timeFilter, limit, after)
-    // Retired feeds may answer 200 with an HTML page or an empty feed, so treat "no items" as failure too.
-    const rssProblem = rss.fold(
-      (error) => Option(`failed (${error.message})`),
-      (page) => (page.items.length === 0 ? Option("returned no posts") : Option.none<string>()),
-    )
-    // An RSS cursor (a t3_ fullname) means nothing to the archive; surface the RSS failure instead.
-    const cursorFitsArchive = after === undefined || isArchiveCursor(after)
-    if (rssProblem.isEmpty || !archivable || !cursorFitsArchive) return rss
-    const archived = await this.arctic.listSubredditPosts(subreddit, limit, after)
-    return archived.map((page) => ({
+    const listed = await this.arctic.listSubredditPosts(subreddit, limit, after)
+    if (sort === "new") return listed
+    return listed.map((page) => ({
       ...page,
-      notice: `The RSS feed ${rssProblem.getOrElse(() => "failed")}, so these are the newest posts from the Arctic Shift archive, not "${sort}" ranking.`,
+      notice: `These are the newest posts from the Arctic Shift archive, not "${sort}" ranking.`,
     }))
   }
 
@@ -649,7 +631,7 @@ export class RedditClient {
     after?: string,
   ): Promise<Either<RedditError, Page<RedditPost>>> {
     if (this.keyless) {
-      return this.keylessListing(subreddit, "top", timeFilter, limit, after)
+      return this.keylessListing(subreddit, "top", limit, after)
     }
 
     const params = new URLSearchParams({
@@ -690,7 +672,7 @@ export class RedditClient {
     }
 
     if (this.keyless) {
-      return this.keylessListing(subreddit, sort, timeFilter, limit, after)
+      return this.keylessListing(subreddit, sort, limit, after)
     }
 
     const params = new URLSearchParams({ limit: limit.toString() })

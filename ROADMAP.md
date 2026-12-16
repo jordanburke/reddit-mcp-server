@@ -4,11 +4,11 @@
 
 - **Read tools (17):** posts, comment threads and collapsed comments, top and sorted listings, user profiles, posts and comments, subreddit info and rules, search, trending subreddits, post flairs, your own account, overview and saved items, and a status check.
 - **Write tools (8):** create posts, reply, edit, save, unsave and delete your own posts and comments, with Safe Mode and optional bot disclosure.
-- **Keyless reads:** without OAuth credentials, most read tools work through Reddit's RSS feeds and the [Arctic Shift](https://github.com/ArthurHeitmann/arctic_shift) archive.
+- **Keyless reads:** without OAuth credentials, most read tools work through the [Arctic Shift](https://github.com/ArthurHeitmann/arctic_shift) archive.
 
 ## Reddit's API shutdown
 
-Reddit is ending RSS feeds on 2026-11-13 and closing its public API in March 2027. The README's [Reddit is closing its public API](README.md#reddit-is-closing-its-public-api) section has the dates, sources and what each change means for users.
+Reddit has ended its RSS feeds and is closing its public API in March 2027. The README's [Reddit is closing its public API](README.md#reddit-is-closing-its-public-api) section has the dates, sources and what each change means for users.
 
 Open questions:
 

@@ -10,10 +10,10 @@ This is a Reddit MCP (Model Context Protocol) server that provides tools for int
 
 ### Read-only Tools
 
-Tools marked **keyless** work without OAuth credentials via RSS and/or the Arctic Shift archive (see Authentication Flow and the Arctic Shift Client below).
+Tools marked **keyless** work without OAuth credentials via the Arctic Shift archive (see Authentication Flow and the Arctic Shift Client below).
 
-- `get_top_posts` - Get top posts from a subreddit or home feed (**keyless**: RSS, archive fallback)
-- `browse_subreddit` - Browse a subreddit or home feed by sort order (hot, new, top, rising, controversial); `time_filter` applies only to top/controversial (**keyless**: `new` from the archive, other sorts RSS with archive fallback)
+- `get_top_posts` - Get top posts from a subreddit or home feed (**keyless**: the archive's newest posts for one subreddit, unranked)
+- `browse_subreddit` - Browse a subreddit or home feed by sort order (hot, new, top, rising, controversial); `time_filter` applies only to top/controversial (**keyless**: the archive's newest posts for one subreddit, whatever the sort)
 - `get_reddit_post` - Get a specific Reddit post with engagement analysis (**keyless**)
 - `get_user_info` - Get detailed information about a Reddit user (**keyless**)
 - `get_me` - Get the authenticated user's own account info (requires user credentials)
@@ -101,7 +101,7 @@ pnpm lint:fix
    - OAuth2 authentication (client credentials and password flow)
    - Token refresh before a request when the token has expired, and once more on a 401
    - Rate limiting and error handling
-   - Keyless routing (RSS + Arctic Shift) when no OAuth credentials are available
+   - Keyless routing (Arctic Shift) when no OAuth credentials are available
    - Both read-only and authenticated operations
 
 2. **Arctic Shift Client** (`src/client/arctic-shift-client.ts`): Keyless read backend over the [Arctic Shift](https://github.com/ArthurHeitmann/arctic_shift) archive, a free third-party Reddit archive:
@@ -112,14 +112,7 @@ pnpm lint:fix
    - Errors are `{data: null, error}`; empty `data` on a lookup is `NotFoundError`. 429 and "Timeout. Maybe slow down a bit" are throttling, retried once after the `X-RateLimit-Reset` seconds (capped at 10s; 3s when the header is absent). The header sits on every response and marks the next minute boundary, so only a second 429 reports it; a second timeout says to wait a few seconds
    - Shares `RedditClient`'s `ResponseCache`; sends the server's User-Agent
 
-3. **RSS Client** (`src/client/rss-client.ts`): Zero-credential ranked listings from Reddit's Atom feeds (Reddit retires RSS on 2026-11-13):
-   - Parses Atom 1.0 XML via `fast-xml-parser` (attributes preserved with `@_` prefix)
-   - Maps Atom entries to `RedditPost` (score/numComments/upvoteRatio are 0 — RSS has no metrics)
-   - Handles `fast-xml-parser`'s dual content shape (string vs `{#text, @_type}` object)
-   - Returns `Page<RedditPost>` with `source: "rss"` for downstream disclaimer rendering
-   - Returns typed `RedditError` (`HttpError` / `UnknownError`), not bare `Error`
-
-4. **Server and Tools** (`src/index.ts`): There is no `src/tools/` directory — every MCP tool is registered here with `server.addTool`:
+3. **Server and Tools** (`src/index.ts`): There is no `src/tools/` directory — every MCP tool is registered here with `server.addTool`:
    - The server is `createServer` from `somamcp/node` (port + stdio), with `enableIntrospection: false` so the tool list stays Reddit's 25 tools (`test_reddit_mcp_server` covers health)
    - Tools never throw: a failure returns `toolError(text)`, a `ContentResult` with `isError: true`. somamcp would turn a thrown error into an auto-classified JSON report whose keyword-matched suggestions mislead (a missing `subreddit` reads as "internal error"). `fold` needs `fold<string | ContentResult>(…)`, because it takes its type from the first branch
    - `authenticateBearer` is attached only for HTTP with `OAUTH_ENABLED=true`; on stdio somamcp calls `authenticate` once with no request, which would always fail
@@ -127,26 +120,26 @@ pnpm lint:fix
    - Client setup (`setupRedditClient`) and transport startup (stdio or httpStream)
    - `src/bin.ts` is the npx/CLI entry point: it forces stdio mode and handles `--help`/`--version`
 
-5. **Formatters** (`src/utils/formatters.ts`): Turn client types into display shapes:
+4. **Formatters** (`src/utils/formatters.ts`): Turn client types into display shapes:
    - `formatPostInfo`: a link post shows its body text and then its URL; only the body is truncated
    - `formatCommentInfo(comment, maxLength = 5000)`: comment tools pass their own limit (200 for overview/saved, 300 for user comments and more-comments)
    - `truncateText`: shared cut-to-length helper; the result includes the `...`
    - Engagement and health analysis helpers
 
-6. **Type Definitions** (`src/types.ts`): Comprehensive TypeScript types for all Reddit entities
+5. **Type Definitions** (`src/types.ts`): Comprehensive TypeScript types for all Reddit entities
 
 ### Authentication Flow
 
 **Reddit now requires OAuth credentials for all API access** (mid-2026). Anonymous/unauthenticated requests are blocked with HTTP 403 across all networks. Self-service app creation at `/prefs/apps` was closed in November 2025, and from 2026-10-31 Reddit accepts no new requests for public API access.
 
-**Reddit is closing its public API.** Its own posts of 2026-09-30 set the dates ([r/redditdev](https://www.reddit.com/r/redditdev/comments/1wubcvf/), [r/modnews](https://www.reddit.com/r/modnews/comments/1wubgvt/)): no new API access requests from 2026-10-31; RSS feeds end 2026-11-13; API access starts closing for unregistered apps on 2027-01-12; public API access closes for everyone in March 2027. When that happens, the OAuth path and every write tool stop working. Arctic Shift [collects its data through Reddit's API](https://github.com/ArthurHeitmann/arctic_shift/blob/master/file_content_explanations.md), so the keyless archive may stop getting new posts then too. README.md's "Reddit is closing its public API" section is the user-facing version; keep the two in step.
+**Reddit is closing its public API.** Its own posts of 2026-09-30 set the dates ([r/redditdev](https://www.reddit.com/r/redditdev/comments/1wubcvf/), [r/modnews](https://www.reddit.com/r/modnews/comments/1wubgvt/)): no new API access requests from 2026-10-31; RSS feeds end 2026-11-13 (feeds checked on 2026-12-15 answered 404 "Not Found", so the server no longer uses RSS); API access starts closing for unregistered apps on 2027-01-12; public API access closes for everyone in March 2027. When that happens, the OAuth path and every write tool stop working. Arctic Shift [collects its data through Reddit's API](https://github.com/ArthurHeitmann/arctic_shift/blob/master/file_content_explanations.md), so the keyless archive may stop getting new posts then too. README.md's "Reddit is closing its public API" section is the user-facing version; keep the two in step.
 
 The server supports three authentication modes configured via `REDDIT_AUTH_MODE`:
 
 1. **auto (default)**: Uses OAuth when credentials are provided, keyless mode otherwise
    - With REDDIT_CLIENT_ID + REDDIT_CLIENT_SECRET: full API access at 60-100 req/min
    - If the startup credential check fails (bad secret, Reddit down), the server logs a warning and starts anyway, so registries that start it with placeholder values (Glama) can still list its tools; each OAuth call retries authentication and returns the error
-   - Without credentials: keyless mode (`RedditClient.keyless`). Ranked listings use RSS; `sort=new` and the other read tools use the Arctic Shift archive; a failed RSS feed for a named subreddit falls back to the archive's newest posts with a `notice`
+   - Without credentials: keyless mode (`RedditClient.keyless`). Every keyless read uses the Arctic Shift archive. Ranked sorts return the archive's newest posts with a `notice`; the home feed, multireddits and Reddit `t3_` cursors are a `ValidationError` before any request
    - Still OAuth-only: `get_trending_subreddits`, `get_post_flairs`, `get_me`, `get_my_overview`, `get_my_saved`, `search_reddit type=user`, and all writes (`NotAuthenticatedError`)
 
 2. **authenticated**: Explicitly requires OAuth credentials
@@ -225,7 +218,7 @@ Listing tools (`get_top_posts`, `browse_subreddit`, `search_reddit`, `get_user_p
 Environment variables (every one is read through `readEnv` in `src/utils/env.ts`, so a blank `KEY=` line counts as unset, matching a copied `.env.example`; so does an unfilled Claude Desktop `${user_config.<key>}` placeholder, though every `manifest.json` setting should still carry a `default`):
 
 ```bash
-# Reddit API Credentials (optional — without them, reads are keyless: RSS feeds + the Arctic Shift archive)
+# Reddit API Credentials (optional — without them, reads are keyless, from the Arctic Shift archive)
 REDDIT_CLIENT_ID=your_client_id
 REDDIT_CLIENT_SECRET=your_client_secret
 REDDIT_USER_AGENT=YourApp/1.0.0  # Optional, defaults to "typescript:reddit-mcp-server:<version> (by /u/<REDDIT_USERNAME or anonymous>)"
@@ -259,7 +252,7 @@ OAUTH_TOKEN=your_secret_token     # Optional, will generate random token if not 
 
 ### Quick Start Examples
 
-**Zero-setup (keyless: RSS feeds + Arctic Shift archive, most read tools):**
+**Zero-setup (keyless: the Arctic Shift archive, most read tools):**
 
 ```bash
 npx reddit-mcp-server

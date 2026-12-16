@@ -18,19 +18,18 @@ Reddit announced on 2026-09-30 that it is ending RSS feeds and its public Data A
 | Date       | What Reddit does                                                                                        |
 | ---------- | ------------------------------------------------------------------------------------------------------- |
 | 2026-10-31 | Stops accepting new requests for public API access                                                      |
-| 2026-11-13 | Stops supporting RSS feeds                                                                              |
+| 2026-11-13 | Ends RSS feeds (they now answer "Not Found")                                                            |
 | 2027-01-12 | Starts removing API access for apps and users that haven't registered or responded to Reddit's outreach |
 | March 2027 | Closes public API access for all remaining apps and users                                               |
 
 ### What this server uses to keep working
 
-The server reads from three sources and uses the best one you have:
+The server reads from two sources and uses the best one you have:
 
-| Source                                                                 | Needs                                         | Used for                                                                                 | Lasts until                                                                                                     |
-| ---------------------------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Reddit's API (OAuth)                                                   | `REDDIT_CLIENT_ID` and `REDDIT_CLIENT_SECRET` | Every tool, with live data (writes also need username and password)                      | March 2027, per Reddit                                                                                          |
-| Reddit's RSS feeds                                                     | Nothing                                       | Ranked listings (hot, top, rising, controversial) and the home feed, without credentials | 2026-11-13                                                                                                      |
-| [Arctic Shift](https://github.com/ArthurHeitmann/arctic_shift) archive | Nothing                                       | Most read tools without credentials                                                      | No announced end. It's free, run by one volunteer, has no uptime guarantee, and gets its data from Reddit's API |
+| Source                                                                 | Needs                                         | Used for                                                            | Lasts until                                                                                                     |
+| ---------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Reddit's API (OAuth)                                                   | `REDDIT_CLIENT_ID` and `REDDIT_CLIENT_SECRET` | Every tool, with live data (writes also need username and password) | March 2027, per Reddit                                                                                          |
+| [Arctic Shift](https://github.com/ArthurHeitmann/arctic_shift) archive | Nothing                                       | Most read tools without credentials                                 | No announced end. It's free, run by one volunteer, has no uptime guarantee, and gets its data from Reddit's API |
 
 Arctic Shift is a third-party copy of Reddit, not Reddit's API, though it [collects its data through Reddit's API](https://github.com/ArthurHeitmann/arctic_shift/blob/master/file_content_explanations.md). Its scores and comment counts lag, and every result from it says so. See [Keyless Mode](#keyless-mode) for what each tool can do without credentials.
 
@@ -38,7 +37,7 @@ Arctic Shift is a third-party copy of Reddit, not Reddit's API, though it [colle
 
 - **You have OAuth credentials:** every read tool works. Write tools also need `REDDIT_USERNAME` and `REDDIT_PASSWORD`. Register your app at [developers.reddit.com/app-registration](https://developers.reddit.com/app-registration) before 2027-01-12, or Reddit may remove its access early.
 - **You don't have credentials:** most read tools work with no setup. Reddit no longer accepts new API access requests, so new users run in keyless mode.
-- **After 2026-11-13:** without credentials, ranked listings for a single subreddit fall back to the archive's newest posts, because RSS is gone. The home feed and multireddits have no keyless source after that date.
+- **Reddit's RSS feeds are gone:** they were the only keyless source for ranked listings. Without credentials, hot, top, rising and controversial now return the archive's newest posts for one subreddit, and the home feed and multireddits need credentials.
 - **After March 2027:** Reddit says public API access closes, and that is the path the OAuth tools use, so the write tools and the OAuth-only reads stop working. Arctic Shift says it collects all its data through Reddit's API, so the archive may stop getting new posts then. Keyless reads would still return what it already holds.
 
 ## Features at a Glance
@@ -268,22 +267,18 @@ If Reddit rejects your credentials at startup, `auto` logs a warning and starts 
 
 ### Keyless Mode
 
-Without OAuth credentials, reads come from two free sources:
+Without OAuth credentials, reads come from the [Arctic Shift](https://github.com/ArthurHeitmann/arctic_shift) archive, a free third-party copy of Reddit run by one volunteer. It is not Reddit's API and has no uptime guarantee.
 
-- **Reddit's RSS feeds** for ranked listings (`hot`, `top`, `rising`, `controversial`, and the home feed). Reddit retires RSS on 2026-11-13. When a feed fails for a named subreddit, the server falls back to the archive's newest posts and says ranking is unavailable.
-- **The [Arctic Shift](https://github.com/ArthurHeitmann/arctic_shift) archive**, a free third-party copy of Reddit run by one volunteer. It is not Reddit's API and has no uptime guarantee.
-
-| Tool                                        | Keyless source         | Limits                                                                  |
-| ------------------------------------------- | ---------------------- | ----------------------------------------------------------------------- |
-| `browse_subreddit` (new)                    | Arctic Shift           | One subreddit; no multireddits                                          |
-| `browse_subreddit` (other), `get_top_posts` | RSS, then Arctic Shift | Archive fallback is newest-first, not ranked                            |
-| `get_reddit_post`                           | Arctic Shift           |                                                                         |
-| `get_post_comments`                         | Arctic Shift           | Recent comments may be missing; no sort                                 |
-| `get_more_comments`                         | Arctic Shift           |                                                                         |
-| `get_user_info`                             | Arctic Shift           | Account age estimated from first activity; status flags unknown         |
-| `get_user_posts`, `get_user_comments`       | Arctic Shift           | Newest first only                                                       |
-| `get_subreddit_info`, `get_subreddit_rules` | Arctic Shift           |                                                                         |
-| `search_reddit`                             | Arctic Shift           | Posts need `subreddit`; `type=sr` matches name prefixes; no `type=user` |
+| Tool                                        | Keyless source | Limits                                                                            |
+| ------------------------------------------- | -------------- | --------------------------------------------------------------------------------- |
+| `browse_subreddit`, `get_top_posts`         | Arctic Shift   | Newest posts only, whatever the sort; one subreddit, no home feed or multireddits |
+| `get_reddit_post`                           | Arctic Shift   |                                                                                   |
+| `get_post_comments`                         | Arctic Shift   | Recent comments may be missing; no sort                                           |
+| `get_more_comments`                         | Arctic Shift   |                                                                                   |
+| `get_user_info`                             | Arctic Shift   | Account age estimated from first activity; status flags unknown                   |
+| `get_user_posts`, `get_user_comments`       | Arctic Shift   | Newest first only                                                                 |
+| `get_subreddit_info`, `get_subreddit_rules` | Arctic Shift   |                                                                                   |
+| `search_reddit`                             | Arctic Shift   | Posts need `subreddit`; `type=sr` matches name prefixes; no `type=user`           |
 
 **Archive caveats:** scores and comment counts lag, and are often 0 or 1 on recent posts. Keyword search on large subreddits is slow, and the archive throttles it. The server waits up to 10 seconds and retries once. If that fails too, the error says when to retry. Every archive result ends with a note naming the source.
 
