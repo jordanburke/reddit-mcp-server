@@ -113,10 +113,11 @@ export function getUserRecommendations(karmaRatio: number, isMod: boolean, accou
 }
 
 export function getBestEngagementTime(createdUtc: number): string {
-  const postHour = new Date(createdUtc * 1000).getHours()
+  // UTC, so the advice doesn't depend on the server's timezone.
+  const postHour = new Date(createdUtc * 1000).getUTCHours()
 
   if (14 <= postHour && postHour <= 18) {
-    return "Posted during peak engagement hours (2 PM - 6 PM), good timing!"
+    return "Posted during peak engagement hours (2 PM - 6 PM UTC), good timing!"
   } else if (23 <= postHour || postHour <= 5) {
     return "Consider posting during more active hours (morning to evening)"
   } else {
