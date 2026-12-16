@@ -3,7 +3,7 @@
  * Each public method runs its failure-producing region inside a `Try` and converts the
  * result to `Either<RedditError, T>` via the total `classifyRedditError`. Because the body
  * of `Try.async(() => Promise<T>)` can only signal failure by throwing, the `throw`s here
- * (HTTP/validation/domain errors, and the validateWriteAccess/checkDuplicateContent helpers
+ * (HTTP/validation/domain errors, and the validateWriteAccess/claimContent helpers
  * they call) are local control-flow captured by that `Try` — they never escape the method
  * boundary. prefer-either's "return Either.left" suggestion does not apply inside a Try body.
  */
@@ -305,9 +305,12 @@ export class RedditClient {
     return crypto.createHash("sha256").update(content.trim().toLowerCase()).digest("hex")
   }
 
-  private checkDuplicateContent(content: string, subreddit?: string): void {
+  // Rejects duplicate content, else records it and returns a function that removes that record.
+  // Check and record are one synchronous step, so parallel identical writes can't both pass. Release only
+  // when Reddit clearly refused the write: after a 5xx, network or parse failure it may have been accepted.
+  private claimContent(content: string, subreddit?: string): () => void {
     if (!this.safeMode.enabled || !this.safeMode.duplicateCheck) {
-      return
+      return () => undefined
     }
 
     const hash = this.hashContent(content)
@@ -327,10 +330,11 @@ export class RedditClient {
       )
     }
 
-    this.recentContentRecords = [
-      ...this.recentContentRecords,
-      { hash, subreddit: subreddit ?? "", timestamp: Date.now() },
-    ].slice(-this.safeMode.maxRecentHashes)
+    const claimed: ContentRecord = { hash, subreddit: subreddit ?? "", timestamp: Date.now() }
+    this.recentContentRecords = [...this.recentContentRecords, claimed].slice(-this.safeMode.maxRecentHashes)
+    return () => {
+      this.recentContentRecords = this.recentContentRecords.filter((record) => record !== claimed)
+    }
   }
 
   // Re-authenticate and return a fresh Bearer header value (throws via orThrow on failure).
@@ -775,12 +779,15 @@ export class RedditClient {
     const attempt = await Try.async(async (): Promise<RedditPost> => {
       this.validateWriteAccess()
       await this.enforceWriteRateLimit()
-      this.checkDuplicateContent(title + content, subreddit)
 
       const targetSubreddit = normalizeSubreddit(subreddit)
       if (targetSubreddit === "") {
         throw new ValidationError("A subreddit is required to create a post.")
       }
+      const authResult = await this.authenticate()
+      authResult.orThrow((e) => e)
+      const release = this.claimContent(title + content, subreddit)
+
       const finalContent = isSelf ? this.appendBotDisclosure(content) : content
       const kind = isSelf ? "self" : "link"
       const params = new URLSearchParams()
@@ -807,12 +814,14 @@ export class RedditClient {
       ).orThrow((e) => e)
 
       if (!response.ok) {
+        if (response.status < 500) release()
         throw new HttpError(response.status, `Failed to create post: HTTP ${response.status}`)
       }
 
       const json = (await response.json()) as RedditApiSubmitResponse
 
       if (json.json.errors !== undefined && json.json.errors.length > 0) {
+        release()
         const errors = json.json.errors.map((e) => e[1]).join(", ")
         throw new ApiError(`Reddit API errors: ${errors}`)
       }
@@ -847,7 +856,6 @@ export class RedditClient {
     const attempt = await Try.async(async (): Promise<RedditComment> => {
       this.validateWriteAccess()
       await this.enforceWriteRateLimit()
-      this.checkDuplicateContent(content)
 
       const finalContent = this.appendBotDisclosure(content)
       const fullThingId = normalizeFullname(postId, "t3")
@@ -858,6 +866,9 @@ export class RedditClient {
           throw new NotFoundError(`Post with ID ${postId} does not exist or is not accessible`)
         }
       }
+      const authResult = await this.authenticate()
+      authResult.orThrow((e) => e)
+      const release = this.claimContent(content)
 
       const params = new URLSearchParams()
       params.append("thing_id", fullThingId)
@@ -875,6 +886,7 @@ export class RedditClient {
       ).orThrow((e) => e)
 
       if (!response.ok) {
+        if (response.status < 500) release()
         throw new HttpError(response.status, `Failed to reply: HTTP ${response.status}`)
       }
 
@@ -897,6 +909,7 @@ export class RedditClient {
           permalink: commentData.permalink,
         }
       } else if (json.json.errors !== undefined && json.json.errors.length > 0) {
+        release()
         const errors = json.json.errors.map((e) => e[1]).join(", ")
         throw new ApiError(`Reddit API errors: ${errors}`)
       } else {
@@ -961,10 +974,12 @@ export class RedditClient {
     const attempt = await Try.async(async (): Promise<boolean> => {
       this.validateWriteAccess()
       await this.enforceWriteRateLimit()
-      this.checkDuplicateContent(newText)
 
       const finalText = this.appendBotDisclosure(newText)
       const fullThingId = normalizeFullname(thingId, defaultKind)
+      const authResult = await this.authenticate()
+      authResult.orThrow((e) => e)
+      const release = this.claimContent(newText)
 
       const params = new URLSearchParams()
       params.append("thing_id", fullThingId)
@@ -982,12 +997,14 @@ export class RedditClient {
       ).orThrow((e) => e)
 
       if (!response.ok) {
+        if (response.status < 500) release()
         throw new HttpError(response.status, `Failed to edit: HTTP ${response.status}`)
       }
 
       const json = (await response.json()) as RedditApiEditResponse
 
       if (json.json.errors !== undefined && json.json.errors.length > 0) {
+        release()
         const errors = json.json.errors.map((e) => e[1]).join(", ")
         throw new ApiError(`Reddit API errors: ${errors}`)
       }
