@@ -43,8 +43,8 @@ Environment Variables:
   PORT, HOST            HTTP port and bind address (defaults: 3000, 127.0.0.1)
   OAUTH_ENABLED         Set to true to require a bearer token on HTTP (token from OAUTH_TOKEN)
 
-Without OAuth credentials, reads come from Reddit's RSS feeds (until 2026-11-13) and the
-Arctic Shift archive. Reddit closes its public API in March 2027.
+Without OAuth credentials, reads come from the Arctic Shift archive, a third-party copy
+of Reddit. Reddit closes its public API in March 2027.
 
 For more information, visit: https://github.com/jordanburke/reddit-mcp-server
 `)

@@ -116,14 +116,14 @@ export type RedditSubreddit = {
  * for the next page (a fullname from Reddit, a created_utc timestamp from Arctic Shift); absent
  * when there are no further results. `before` pages backward.
  */
-export type PageSource = "api" | "rss" | "arctic"
+export type PageSource = "api" | "arctic"
 
 export type Page<T> = {
   readonly items: readonly T[]
   readonly after?: string
   readonly before?: string
   readonly source?: PageSource
-  /** A caveat to show with the results, e.g. that a ranked sort fell back to newest-first. */
+  /** A caveat to show with the results, e.g. that the archive ignored a ranked sort. */
   readonly notice?: string
 }
 
