@@ -2441,6 +2441,31 @@ describe("RedditClient", () => {
         expect(result.value._tag).toBe("HttpError")
       }
     })
+
+    describe("with more than 100 ids", () => {
+      const ids = Array.from({ length: 101 }, (_, i) => `c${i}`)
+
+      it("rejects them before calling Reddit", async () => {
+        const result = await client.getMoreComments("p1", ids)
+
+        expect(result.isLeft()).toBe(true)
+        if (result.isLeft()) expect(result.value._tag).toBe("ValidationError")
+        expect(mockFetch).not.toHaveBeenCalled()
+      })
+
+      it("still sends them to the archive in keyless mode", async () => {
+        mockFetch.mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          text: async () => '{"data":[]}',
+        })
+        const keyless = new RedditClient({ clientId: "", clientSecret: "", userAgent: "TestApp/1.0.0" })
+
+        expect((await keyless.getMoreComments("p1", ids)).isRight()).toBe(true)
+        expect(mockFetch).toHaveBeenCalledTimes(1)
+      })
+    })
   })
 
   describe("getPostFlairs", () => {
