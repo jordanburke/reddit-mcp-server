@@ -104,7 +104,7 @@ Leave out the two variables to run keyless.
 | `get_top_posts`           | Get top posts from a subreddit or home feed                                 |
 | `browse_subreddit`        | Browse a subreddit/home feed by sort (hot, new, top, rising, controversial) |
 | `get_post_comments`       | Get comments from a specific post with threading                            |
-| `get_more_comments`       | Expand collapsed comments in a thread                                       |
+| `get_more_comments`       | Expand collapsed comments in a thread (up to 100 ids per call with OAuth)   |
 | `get_user_info`           | Get detailed information about a Reddit user                                |
 | `get_user_posts`          | Get posts submitted by a specific user                                      |
 | `get_user_comments`       | Get comments made by a specific user                                        |
@@ -211,7 +211,7 @@ npx reddit-mcp-server
 ### What Safe Mode Does
 
 1. **Rate Limiting**: Enforces minimum delays between write operations
-2. **Duplicate Detection**: Blocks identical content from being posted twice
+2. **Duplicate Detection**: Blocks identical content from being posted twice. If Reddit clearly refuses a write, you can retry the same text. After a server error, network failure or unreadable response the block stays, because Reddit may have accepted the write
 3. **Cross-Subreddit Detection**: Prevents posting the same content to multiple subreddits (per Reddit policy)
 4. **Smart User-Agent**: Auto-generates Reddit-compliant User-Agent format when username is provided
 
@@ -269,16 +269,16 @@ If Reddit rejects your credentials at startup, `auto` logs a warning and starts 
 
 Without OAuth credentials, reads come from the [Arctic Shift](https://github.com/ArthurHeitmann/arctic_shift) archive, a free third-party copy of Reddit run by one volunteer. It is not Reddit's API and has no uptime guarantee.
 
-| Tool                                        | Keyless source | Limits                                                                            |
-| ------------------------------------------- | -------------- | --------------------------------------------------------------------------------- |
-| `browse_subreddit`, `get_top_posts`         | Arctic Shift   | Newest posts only, whatever the sort; one subreddit, no home feed or multireddits |
-| `get_reddit_post`                           | Arctic Shift   |                                                                                   |
-| `get_post_comments`                         | Arctic Shift   | Recent comments may be missing; no sort                                           |
-| `get_more_comments`                         | Arctic Shift   |                                                                                   |
-| `get_user_info`                             | Arctic Shift   | Account age estimated from first activity; status flags unknown                   |
-| `get_user_posts`, `get_user_comments`       | Arctic Shift   | Newest first only                                                                 |
-| `get_subreddit_info`, `get_subreddit_rules` | Arctic Shift   |                                                                                   |
-| `search_reddit`                             | Arctic Shift   | Posts need `subreddit`; `type=sr` matches name prefixes; no `type=user`           |
+| Tool                                        | Keyless source | Limits                                                                                                 |
+| ------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------ |
+| `browse_subreddit`, `get_top_posts`         | Arctic Shift   | Newest posts only: the sort and `time_filter` are ignored; one subreddit, no home feed or multireddits |
+| `get_reddit_post`                           | Arctic Shift   |                                                                                                        |
+| `get_post_comments`                         | Arctic Shift   | Recent comments may be missing; no sort                                                                |
+| `get_more_comments`                         | Arctic Shift   |                                                                                                        |
+| `get_user_info`                             | Arctic Shift   | Account age estimated from first activity; status flags unknown                                        |
+| `get_user_posts`, `get_user_comments`       | Arctic Shift   | Newest first only                                                                                      |
+| `get_subreddit_info`, `get_subreddit_rules` | Arctic Shift   |                                                                                                        |
+| `search_reddit`                             | Arctic Shift   | Posts need `subreddit`; `type=sr` matches name prefixes; no `type=user`                                |
 
 **Archive caveats:** scores and comment counts lag, and are often 0 or 1 on recent posts. Keyword search on large subreddits is slow, and the archive throttles it. The server waits up to 10 seconds and retries once. If that fails too, the error says when to retry. Every archive result ends with a note naming the source.
 

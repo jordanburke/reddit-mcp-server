@@ -139,7 +139,7 @@ The server supports three authentication modes configured via `REDDIT_AUTH_MODE`
 1. **auto (default)**: Uses OAuth when credentials are provided, keyless mode otherwise
    - With REDDIT_CLIENT_ID + REDDIT_CLIENT_SECRET: full API access at 60-100 req/min
    - If the startup credential check fails (bad secret, Reddit down), the server logs a warning and starts anyway, so registries that start it with placeholder values (Glama) can still list its tools; each OAuth call retries authentication and returns the error
-   - Without credentials: keyless mode (`RedditClient.keyless`). Every keyless read uses the Arctic Shift archive. Ranked sorts return the archive's newest posts with a `notice`; the home feed, multireddits and Reddit `t3_` cursors are a `ValidationError` before any request
+   - Without credentials: keyless mode (`RedditClient.keyless`). Every keyless read uses the Arctic Shift archive. Ranked sorts return the archive's newest posts with a `notice`, ignoring `time_filter`; the home feed, multireddits and Reddit `t3_` cursors are a `ValidationError` before any request
    - Still OAuth-only: `get_trending_subreddits`, `get_post_flairs`, `get_me`, `get_my_overview`, `get_my_saved`, `search_reddit type=user`, and all writes (`NotAuthenticatedError`)
 
 2. **authenticated**: Explicitly requires OAuth credentials
@@ -172,7 +172,7 @@ The server includes optional safeguards to protect against Reddit's spam detecti
 **Features:**
 
 - **Rate Limiting**: Enforces minimum delays between write operations to avoid spam flags
-- **Duplicate Detection**: Blocks identical content from being posted, with clear error messages
+- **Duplicate Detection**: Blocks identical content from being posted, with clear error messages. `claimContent` checks and records in one synchronous step; the record is released only on a 4xx or `json.errors`, and kept after a 5xx, network error or unreadable response, because Reddit may have accepted the write
 - **Smart User-Agent**: Auto-generates Reddit-compliant User-Agent format (`typescript:reddit-mcp-server:<version> (by /u/USERNAME)`) when username is provided
 
 ### Response Caching (Rate-Limit Relief)

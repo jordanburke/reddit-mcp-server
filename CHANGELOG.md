@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.1.0] - 2026-12-16
+
+### Changed
+
+- Reddit has shut off its RSS feeds, so the server no longer uses them. Without credentials:
+  - Every read now comes from the Arctic Shift archive
+  - `hot`, `top`, `rising` and `controversial` return the archive's newest posts for one subreddit, headed "Newest posts" and with a note that they aren't ranked. The archive has no ranking, so `time_filter` is ignored. Set `REDDIT_CLIENT_ID` and `REDDIT_CLIENT_SECRET` for ranked listings
+  - The home feed and multireddits (`a+b`) return an error that says to set credentials, and a Reddit `t3_` cursor returns an invalid-cursor error, all before any request is made. Name one subreddit, and pass the `after` value from a previous keyless call
+- With credentials, `get_more_comments` rejects more than 100 comment ids with a clear error before calling Reddit (#52). Split longer lists into several calls. Without credentials it is unchanged
+- The engagement-time advice uses the post's UTC hour instead of the server's local hour, and the peak-hours message says "UTC" (#54)
+- somamcp 2.15.0, which moves to hono 5 and the MCP SDK 2.5. stdio and HTTP responses are unchanged. hono 5 declares Node 22.12 or later; this server gave the same stdio and HTTP output on Node 20.19 and 22.11 in testing, but an install with `engine-strict` set fails below 22.12
+
+### Fixed
+
+- Safe Mode no longer blocks a retry with the same text after Reddit refuses a write with a 4xx or an error in its response, or after authentication fails (#49). After a 5xx, a network error or an unreadable response the text stays blocked, because Reddit may have accepted the write
+
+### Removed
+
+- The `fast-xml-parser` dependency, which only the RSS client used
+
 ## [2.0.4] - 2026-12-14
 
 ### Fixed
