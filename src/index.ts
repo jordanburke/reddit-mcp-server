@@ -22,6 +22,7 @@ import {
   formatCommentInfo,
   formatPostInfo,
   formatSubredditInfo,
+  formatTimestamp,
   formatUserInfo,
   truncateText,
 } from "./utils/formatters"
@@ -157,7 +158,7 @@ function formatSearchResult(post: RedditPost, index: number, type: string, sourc
     ...(post.spoiler === true ? ["**Spoiler**"] : []),
   ]
   const heading = `### ${index + 1}. ${[post.title, ...flags].join(" ")}`
-  const created = new Date(post.createdUtc * 1000).toLocaleString()
+  const created = formatTimestamp(post.createdUtc)
   const link = `- Link: https://reddit.com${post.permalink}`
 
   if (type === "sr") {
@@ -653,7 +654,7 @@ server.addTool({
               `### ${index + 1}. ${[post.title, ...flags].join(" ")}`,
               `- Subreddit: r/${post.subreddit}`,
               ...postStatsLines(post.score, post.upvoteRatio, post.numComments, page.source),
-              `- Posted: ${new Date(post.createdUtc * 1000).toLocaleString()}`,
+              `- Posted: ${formatTimestamp(post.createdUtc)}`,
               `- Link: https://reddit.com${post.permalink}`,
             ].join("\n")
           })
@@ -723,7 +724,7 @@ In r/${comment.subreddit} on "${comment.submissionTitle}"
 
 > ${formatted.content}
 
-${page.source === "arctic" ? "" : `- Score: ${comment.score.toLocaleString()}\n`}- Posted: ${new Date(comment.createdUtc * 1000).toLocaleString()}
+${page.source === "arctic" ? "" : `- Score: ${comment.score.toLocaleString()}\n`}- Posted: ${formatTimestamp(comment.createdUtc)}
 - Link: ${formatted.link}`
           })
           .join("\n\n")
@@ -1589,7 +1590,7 @@ server.addTool({
         const header = `# Comments for: ${post.title}
 
 **Post by u/${post.author} in r/${post.subreddit}**
-${statsLine}- Posted: ${new Date(post.createdUtc * 1000).toLocaleString()}
+${statsLine}- Posted: ${formatTimestamp(post.createdUtc)}
 
 ---
 
