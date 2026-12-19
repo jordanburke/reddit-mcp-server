@@ -1,5 +1,5 @@
 import { Option } from "functype"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import type { RedditComment, RedditPost } from "../../types"
 import {
@@ -266,6 +266,16 @@ describe("formatters", () => {
 
       // Should contain timing-related words
       expect(result.toLowerCase()).toMatch(/time|hour|timing|active|engagement|post/)
+    })
+
+    it("uses UTC regardless of the server's timezone", () => {
+      vi.stubEnv("TZ", "America/Los_Angeles")
+      try {
+        const result = getBestEngagementTime(Date.UTC(2026, 0, 1, 16) / 1000)
+        expect(result).toContain("2 PM - 6 PM UTC")
+      } finally {
+        vi.unstubAllEnvs()
+      }
     })
   })
 

@@ -509,30 +509,32 @@ describe("RedditClient keyless routing", () => {
     const page = (await new RedditClient(keylessConfig).browseSubreddit("programming", "new", "week", 3)).orThrow()
 
     expect(page.source).toBe("arctic")
+    expect(page.notice).toBeUndefined()
     expect(calledUrl(mockFetch).hostname).toBe("arctic-shift.photon-reddit.com")
   })
 
-  it("falls back to the archive with a notice when the RSS feed fails", async () => {
-    mockFetch
-      .mockResolvedValueOnce({ ok: false, status: 410, statusText: "Gone", text: async () => "" })
-      .mockResolvedValueOnce(jsonResponse(fixture("posts-search")))
+  it.each(["hot", "top", "rising", "controversial"])(
+    "serves sort=%s from the archive in one request, with a notice",
+    async (sort) => {
+      mockFetch.mockResolvedValueOnce(jsonResponse(fixture("posts-search")))
 
-    const page = (await new RedditClient(keylessConfig).browseSubreddit("programming", "hot", "week", 3)).orThrow()
+      const page = (await new RedditClient(keylessConfig).browseSubreddit("programming", sort, "week", 3)).orThrow()
 
-    expect(calledUrl(mockFetch, 0).pathname).toContain(".rss")
-    expect(page.source).toBe("arctic")
-    expect(page.notice).toContain('not "hot" ranking')
-  })
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+      expect(calledUrl(mockFetch).hostname).toBe("arctic-shift.photon-reddit.com")
+      expect(page.source).toBe("arctic")
+      expect(page.notice).toContain(`not "${sort}" ranking`)
+    },
+  )
 
-  it("falls back when a retired feed answers 200 with an HTML page", async () => {
-    mockFetch
-      .mockResolvedValueOnce({ ok: true, status: 200, text: async () => "<html><body>RSS is gone</body></html>" })
-      .mockResolvedValueOnce(jsonResponse(fixture("posts-search")))
+  it("serves top posts from the archive in one request, with a notice", async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse(fixture("posts-search")))
 
     const page = (await new RedditClient(keylessConfig).getTopPosts("programming", "week", 3)).orThrow()
 
-    expect(page.source).toBe("arctic")
-    expect(page.notice).toContain("returned no posts")
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+    expect(calledUrl(mockFetch).hostname).toBe("arctic-shift.photon-reddit.com")
+    expect(page.notice).toContain('not "top" ranking')
   })
 
   it("notes that the archive ignored a non-new sort for user posts", async () => {
@@ -569,24 +571,17 @@ describe("RedditClient keyless routing", () => {
     expect(page.notice).toBeUndefined()
   })
 
-  it("returns the RSS error when paging with an RSS cursor, without asking the archive", async () => {
-    mockFetch.mockResolvedValueOnce({ ok: false, status: 429, statusText: "Too Many Requests", text: async () => "" })
-
-    const result = await new RedditClient(keylessConfig).browseSubreddit("programming", "hot", "week", 3, "t3_abc123")
+  it.each([
+    ["the home feed", "", undefined, "no home feed"],
+    ["a multireddit", "science+space", undefined, "does not support multireddits"],
+    ["a Reddit cursor", "programming", "t3_abc123", "Invalid pagination cursor"],
+  ])("rejects %s without a request", async (_label, subreddit, after, message) => {
+    const result = await new RedditClient(keylessConfig).browseSubreddit(subreddit, "hot", "week", 3, after)
 
     const error = result.swap().orThrow()
-    expect(error._tag).toBe("HttpError")
-    expect(error.message).toContain("RSS")
-    expect(mockFetch).toHaveBeenCalledTimes(1)
-  })
-
-  it("returns the RSS error for the home feed, which the archive cannot serve", async () => {
-    mockFetch.mockResolvedValueOnce({ ok: false, status: 410, statusText: "Gone", text: async () => "" })
-
-    const result = await new RedditClient(keylessConfig).browseSubreddit("", "hot")
-
-    expect(result.swap().orThrow()._tag).toBe("HttpError")
-    expect(mockFetch).toHaveBeenCalledTimes(1)
+    expect(error._tag).toBe("ValidationError")
+    expect(error.message).toContain(message)
+    expect(mockFetch).not.toHaveBeenCalled()
   })
 
   it("routes get_post_comments to the archive", async () => {

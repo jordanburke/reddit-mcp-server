@@ -15,8 +15,13 @@ describe("readEnv", () => {
     ["missing", {}],
     ["empty, as dotenv parses `KEY=`", { TOKEN: "" }],
     ["whitespace only", { TOKEN: "   " }],
+    ["an unfilled Claude Desktop placeholder", { TOKEN: "${user_config.reddit_safe_mode}" }],
   ])("treats a %s value as unset", (_label, env: NodeJS.ProcessEnv) => {
     expect(readEnv("TOKEN", env).isNone()).toBe(true)
+  })
+
+  it("keeps a value that only contains a placeholder-like string", () => {
+    expect(readEnv("PASSWORD", { PASSWORD: "a${user_config.x}" }).orUndefined()).toBe("a${user_config.x}")
   })
 
   it("falls back to a default for an empty value", () => {

@@ -22,6 +22,7 @@ import {
   formatCommentInfo,
   formatPostInfo,
   formatSubredditInfo,
+  formatTimestamp,
   formatUserInfo,
   truncateText,
 } from "./utils/formatters"
@@ -114,9 +115,6 @@ function sourceDisclaimer(page: Page<unknown>): string {
     () => "",
     (text) => `\n\n> **Note** — ${text}`,
   )
-  if (page.source === "rss") {
-    return `${notice}\n\n> **RSS mode** — scores, comment counts, and upvote ratios are unavailable. Set REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET for full data.`
-  }
   return page.source === "arctic" ? `${notice}${ARCHIVE_DISCLAIMER}` : notice
 }
 
@@ -125,9 +123,9 @@ function archiveDisclaimer(client: { readonly keyless: boolean }): string {
   return client.keyless ? ARCHIVE_DISCLAIMER : ""
 }
 
-// Score and comment lines for a listed post. RSS has no stats and archive stats lag, so both omit them.
+// Score and comment lines for a listed post. Archive stats lag, so archive pages omit them.
 function postStatsLines(score: number, upvoteRatio: number, comments: number, source?: string): readonly string[] {
-  return source === "rss" || source === "arctic"
+  return source === "arctic"
     ? []
     : [
         `- Score: ${score.toLocaleString()} (${(upvoteRatio * 100).toFixed(1)}% upvoted)`,
@@ -145,6 +143,11 @@ function formatPostSummary(post: FormattedPostInfo, index: number, source?: stri
   ].join("\n")
 }
 
+// The archive lists newest-first whatever sort was asked for, so its heading must not claim a ranking.
+function listingHeading(page: Page<unknown>, location: string, ranked: string): string {
+  return page.source === "arctic" ? `# Newest posts from ${location}` : `# ${ranked}`
+}
+
 const SEARCH_ABOUT_MAX_LENGTH = 200
 
 // One search hit. Subreddit (type=sr) and user (type=user) hits ride in the RedditPost shape with
@@ -155,7 +158,7 @@ function formatSearchResult(post: RedditPost, index: number, type: string, sourc
     ...(post.spoiler === true ? ["**Spoiler**"] : []),
   ]
   const heading = `### ${index + 1}. ${[post.title, ...flags].join(" ")}`
-  const created = new Date(post.createdUtc * 1000).toLocaleString()
+  const created = formatTimestamp(post.createdUtc)
   const link = `- Link: https://reddit.com${post.permalink}`
 
   if (type === "sr") {
@@ -306,8 +309,7 @@ async function setupRedditClient() {
 
   if (authMode === "anonymous" || !hasCredentials) {
     console.error("[Setup] Keyless mode — no OAuth credentials detected.")
-    console.error("[Setup] Reads come from RSS feeds (ranked listings; Reddit said it would end them 2026-11-13)")
-    console.error("[Setup] and the Arctic Shift archive (a free third-party Reddit archive; scores lag).")
+    console.error("[Setup] Reads come from the Arctic Shift archive (a free third-party Reddit archive; scores lag).")
     console.error("[Setup] Existing REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET still give live data (60-100 req/min).")
     console.error("[Setup] Reddit takes no new API access requests and closes its public API in March 2027.")
     console.error("[Setup] See: https://github.com/jordanburke/reddit-mcp-server#reddit-is-closing-its-public-api")
@@ -456,7 +458,7 @@ server.addTool({
     )}
 - Read Source: ${client.fold(
       () => "Unknown",
-      (c) => (c.keyless ? "Keyless (RSS feeds + Arctic Shift archive; scores lag)" : "Reddit API (OAuth)"),
+      (c) => (c.keyless ? "Keyless (Arctic Shift archive; scores lag)" : "Reddit API (OAuth)"),
     )}
 - Write Access: ${hasWriteAccess} ${hasWriteAccess === "✓" ? "Available" : "Read-only mode"}
 - Version: ${VERSION}
@@ -658,7 +660,7 @@ server.addTool({
               `### ${index + 1}. ${[post.title, ...flags].join(" ")}`,
               `- Subreddit: r/${post.subreddit}`,
               ...postStatsLines(post.score, post.upvoteRatio, post.numComments, page.source),
-              `- Posted: ${new Date(post.createdUtc * 1000).toLocaleString()}`,
+              `- Posted: ${formatTimestamp(post.createdUtc)}`,
               `- Link: https://reddit.com${post.permalink}`,
             ].join("\n")
           })
@@ -728,7 +730,7 @@ In r/${comment.subreddit} on "${comment.submissionTitle}"
 
 > ${formatted.content}
 
-${page.source === "arctic" ? "" : `- Score: ${comment.score.toLocaleString()}\n`}- Posted: ${new Date(comment.createdUtc * 1000).toLocaleString()}
+${page.source === "arctic" ? "" : `- Score: ${comment.score.toLocaleString()}\n`}- Posted: ${formatTimestamp(comment.createdUtc)}
 - Link: ${formatted.link}`
           })
           .join("\n\n")
@@ -809,7 +811,7 @@ ${formattedPost.bestTimeToEngage}${archiveDisclaimer(client)}`
 server.addTool({
   name: "get_top_posts",
   description:
-    "Get the top-scoring posts from a subreddit — or from the authenticated home feed if no subreddit is given — within a time window (hour…all). Read-only; works without credentials via RSS (titles and links only, no scores); if RSS fails, it falls back to the Arctic Shift archive's newest posts, which have no ranking. Returns a page of posts plus an `after` cursor. This is a shortcut for the 'top' sort; use browse_subreddit for hot/new/rising/controversial, or search_reddit to find posts by keyword.",
+    "Get the top-scoring posts from a subreddit — or from the authenticated home feed if no subreddit is given — within a time window (hour…all). Read-only; without credentials, it needs a subreddit and returns the Arctic Shift archive's newest posts, with no ranking or scores. Returns a page of posts plus an `after` cursor. This is a shortcut for the 'top' sort; use browse_subreddit for hot/new/rising/controversial, or search_reddit to find posts by keyword.",
   annotations: {
     title: "Get Top Posts",
     readOnlyHint: true,
@@ -857,7 +859,7 @@ server.addTool({
           () => "Home Feed",
           (sr) => `r/${sr}`,
         )
-        return `# Top Posts from ${location} (${args.time_filter})
+        return `${listingHeading(page, location, `Top Posts from ${location} (${args.time_filter})`)}
 
 ${postSummaries}${nextPageHint(page.after)}${sourceDisclaimer(page)}`
       },
@@ -868,7 +870,7 @@ ${postSummaries}${nextPageHint(page.after)}${sourceDisclaimer(page)}`
 server.addTool({
   name: "browse_subreddit",
   description:
-    "Browse a subreddit — or the authenticated home feed when no subreddit is given — by sort order: hot, new, top, rising, or controversial. Read-only; works without credentials via RSS (titles and links only, no scores); if RSS fails, it falls back to the Arctic Shift archive's newest posts, which have no ranking. `time_filter` applies only to the top and controversial sorts. Returns a page of posts plus an `after` cursor. Use get_top_posts as a shortcut for the top sort, or search_reddit to find posts by keyword rather than by feed order.",
+    "Browse a subreddit — or the authenticated home feed when no subreddit is given — by sort order: hot, new, top, rising, or controversial. Read-only; without credentials, it needs a subreddit and returns the Arctic Shift archive's newest posts, with no ranking or scores. `time_filter` applies only to the top and controversial sorts. Returns a page of posts plus an `after` cursor. Use get_top_posts as a shortcut for the top sort, or search_reddit to find posts by keyword rather than by feed order.",
   annotations: {
     title: "Browse Subreddit",
     readOnlyHint: true,
@@ -926,7 +928,7 @@ server.addTool({
 
         const timeSuffix = args.sort === "top" || args.sort === "controversial" ? `, ${args.time_filter}` : ""
         const heading = location === "home feed" ? "Home Feed" : location
-        return `# ${args.sort} posts from ${heading} (${args.sort}${timeSuffix})
+        return `${listingHeading(page, heading, `${args.sort} posts from ${heading} (${args.sort}${timeSuffix})`)}
 
 ${postSummaries}${nextPageHint(page.after)}${sourceDisclaimer(page)}`
       },
@@ -1594,7 +1596,7 @@ server.addTool({
         const header = `# Comments for: ${post.title}
 
 **Post by u/${post.author} in r/${post.subreddit}**
-${statsLine}- Posted: ${new Date(post.createdUtc * 1000).toLocaleString()}
+${statsLine}- Posted: ${formatTimestamp(post.createdUtc)}
 
 ---
 
@@ -1649,7 +1651,7 @@ server.addTool({
       .array(z.string())
       .min(1)
       .describe(
-        "Base36 comment ids to expand, taken from a 'more' node returned by get_post_comments (not arbitrary ids).",
+        "Base36 comment ids to expand, taken from a 'more' node returned by get_post_comments (not arbitrary ids). Send at most 100 per call.",
       ),
   }),
   execute: async (args) => {

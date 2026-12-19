@@ -121,15 +121,10 @@ function singleSubreddit(subreddit: string): string {
   }
   if (name.includes("+")) {
     throw new ValidationError(
-      `The Arctic Shift archive does not support multireddits ("${name}"). Query one at a time.`,
+      `The Arctic Shift archive does not support multireddits ("${name}"). Query one at a time, or set REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET.`,
     )
   }
   return name
-}
-
-// True for a cursor this client issued (a created_utc in seconds), false for e.g. an RSS fullname.
-export function isArchiveCursor(after: string): boolean {
-  return CURSOR_PATTERN.test(after)
 }
 
 // Arctic's `after` accepts offsets from now, so Reddit's time filters map directly.
@@ -143,7 +138,7 @@ const TIME_FILTER_OFFSETS: Readonly<Record<string, string>> = {
 
 function cursorParam(after?: string): Record<string, string> {
   if (after === undefined) return {}
-  if (!isArchiveCursor(after)) {
+  if (!CURSOR_PATTERN.test(after)) {
     throw new ValidationError(
       `Invalid pagination cursor "${after}". In keyless mode, pass the \`after\` value from a previous keyless call.`,
     )

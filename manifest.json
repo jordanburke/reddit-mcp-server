@@ -2,9 +2,9 @@
   "manifest_version": "0.2",
   "name": "reddit-mcp-server",
   "display_name": "Reddit MCP Server",
-  "version": "2.0.3",
+  "version": "2.1.0",
   "description": "Browse Reddit and create content directly from Claude Desktop. The only Reddit MCP with full write operations.",
-  "long_description": "Reddit MCP Server brings the full Reddit experience to Claude Desktop - not just reading, but writing too.\n\n**Key Features:**\n\n**Read Operations:**\n- Browse any subreddit with sorting options\n- Search posts, subreddits, and users\n- Get user profiles with karma and activity\n- Fetch full post details including threaded comments\n- Read subreddit rules and discover trending subreddits\n\n**Write Operations (Unique!, need Reddit API credentials plus your username and password):**\n- Create new posts (text or link)\n- Reply to posts and comments\n- Edit your own posts and comments\n- Save, unsave, and delete your own content\n\n**Why Choose Reddit MCP Server:**\n- **Full Write Support** - The only Reddit MCP that lets you post and interact\n- **Safe Mode** - Built-in spam protection to keep your account safe\n- **No API Keys Required** - Most read tools work keyless, through Reddit's RSS feeds and the Arctic Shift archive\n- **Live data with OAuth** - Existing Reddit API credentials give every tool at 60-100 requests per minute\n- **Official MCP SDK** - Built on somamcp and the MCP TypeScript SDK 2.x\n\n**Perfect for:**\n- Content creators and community managers\n- Market research and trend analysis\n- Automated posting with safeguards\n- Community engagement\n\n**Reddit's API is closing:** Reddit ends RSS feeds on 2026-11-13 and its public API in March 2027. See the README for what still works: https://github.com/jordanburke/reddit-mcp-server#reddit-is-closing-its-public-api",
+  "long_description": "Reddit MCP Server brings the full Reddit experience to Claude Desktop - not just reading, but writing too.\n\n**Key Features:**\n\n**Read Operations:**\n- Browse any subreddit with sorting options\n- Search posts, subreddits, and users\n- Get user profiles with karma and activity\n- Fetch full post details including threaded comments\n- Read subreddit rules and discover trending subreddits\n\n**Write Operations (Unique!, need Reddit API credentials plus your username and password):**\n- Create new posts (text or link)\n- Reply to posts and comments\n- Edit your own posts and comments\n- Save, unsave, and delete your own content\n\n**Why Choose Reddit MCP Server:**\n- **Full Write Support** - The only Reddit MCP that lets you post and interact\n- **Safe Mode** - Built-in spam protection to keep your account safe\n- **No API Keys Required** - Most read tools work keyless, through the Arctic Shift archive\n- **Live data with OAuth** - Existing Reddit API credentials give every tool at 60-100 requests per minute\n- **Official MCP SDK** - Built on somamcp and the MCP TypeScript SDK 2.x\n\n**Perfect for:**\n- Content creators and community managers\n- Market research and trend analysis\n- Automated posting with safeguards\n- Community engagement\n\n**Reddit's API is closing:** Reddit has ended its RSS feeds and closes its public API in March 2027. See the README for what still works: https://github.com/jordanburke/reddit-mcp-server#reddit-is-closing-its-public-api",
   "author": {
     "name": "Jordan Burke",
     "email": "jordan.burke@gmail.com",
@@ -140,8 +140,9 @@
     "reddit_client_id": {
       "type": "string",
       "title": "Reddit Client ID",
-      "description": "Your Reddit app client ID (optional - live Reddit data; without it, reads come from RSS feeds and the Arctic Shift archive)",
+      "description": "Your Reddit app client ID (optional - live Reddit data; without it, reads come from the Arctic Shift archive)",
       "required": false,
+      "default": "",
       "sensitive": false
     },
     "reddit_client_secret": {
@@ -149,6 +150,7 @@
       "title": "Reddit Client Secret",
       "description": "Your Reddit app client secret (required with client ID)",
       "required": false,
+      "default": "",
       "sensitive": true
     },
     "reddit_username": {
@@ -156,6 +158,7 @@
       "title": "Reddit Username",
       "description": "Your Reddit username (required for write operations)",
       "required": false,
+      "default": "",
       "sensitive": false
     },
     "reddit_password": {
@@ -163,6 +166,7 @@
       "title": "Reddit Password",
       "description": "Your Reddit password (required for write operations)",
       "required": false,
+      "default": "",
       "sensitive": true
     },
     "reddit_safe_mode": {
@@ -170,6 +174,7 @@
       "title": "Safe Mode",
       "description": "Spam protection level: off, standard (default), or strict",
       "required": false,
+      "default": "standard",
       "sensitive": false
     },
     "reddit_bot_disclosure": {
@@ -177,6 +182,7 @@
       "title": "Bot Disclosure",
       "description": "Bot disclosure footer: auto or off (default)",
       "required": false,
+      "default": "off",
       "sensitive": false
     },
     "reddit_bot_footer": {
@@ -184,6 +190,7 @@
       "title": "Bot Footer",
       "description": "Custom bot footer text (used with bot disclosure = auto)",
       "required": false,
+      "default": "",
       "sensitive": false
     }
   }

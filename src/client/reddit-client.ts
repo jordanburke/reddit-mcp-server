@@ -3,7 +3,7 @@
  * Each public method runs its failure-producing region inside a `Try` and converts the
  * result to `Either<RedditError, T>` via the total `classifyRedditError`. Because the body
  * of `Try.async(() => Promise<T>)` can only signal failure by throwing, the `throw`s here
- * (HTTP/validation/domain errors, and the validateWriteAccess/checkDuplicateContent helpers
+ * (HTTP/validation/domain errors, and the validateWriteAccess/claimContent helpers
  * they call) are local control-flow captured by that `Try` — they never escape the method
  * boundary. prefer-either's "return Either.left" suggestion does not apply inside a Try body.
  */
@@ -44,7 +44,7 @@ import type {
   UserContent,
 } from "../types"
 import { normalizeFullname, normalizeSubreddit, normalizeThingId, normalizeUsername } from "../utils/reddit-identifiers"
-import { ArcticShiftClient, isArchiveCursor, THROTTLE_DELAYS } from "./arctic-shift-client"
+import { ArcticShiftClient, THROTTLE_DELAYS } from "./arctic-shift-client"
 import type { RedditError } from "./errors"
 import {
   ApiError,
@@ -66,7 +66,6 @@ import {
   parseUserSearchData,
 } from "./reddit-parsers"
 import { ResponseCache } from "./response-cache"
-import { RssClient } from "./rss-client"
 
 // Extract Reddit's pagination cursors from a listing's `data`. Reddit returns `after`/`before`
 // as a fullname string or null; we surface only present string cursors (no undefined keys, so
@@ -96,9 +95,8 @@ export class RedditClient {
   private readonly botDisclosure: BotDisclosureConfig
   private readonly cache?: ResponseCache
   private readonly retry: RetryConfig
-  private readonly rssClient: RssClient
   private readonly arctic: ArcticShiftClient
-  // No OAuth credentials: reads go to RSS (ranked listings) and the Arctic Shift archive.
+  // No OAuth credentials: reads go to the Arctic Shift archive.
   readonly keyless: boolean
 
   // Mutable state — inherent to a stateful HTTP client with token refresh
@@ -137,7 +135,6 @@ export class RedditClient {
 
     this.retry = config.retry ?? { maxRetries: 3, baseDelayMs: 1000, maxDelayMs: 60000 }
     this.keyless = this.authMode === "anonymous" || (this.authMode === "auto" && !this.hasCredentials)
-    this.rssClient = new RssClient(this.userAgent)
     this.arctic = new ArcticShiftClient(this.userAgent, this.cache, {
       ...THROTTLE_DELAYS,
       maxRetries: config.archiveMaxRetries ?? THROTTLE_DELAYS.maxRetries,
@@ -308,9 +305,12 @@ export class RedditClient {
     return crypto.createHash("sha256").update(content.trim().toLowerCase()).digest("hex")
   }
 
-  private checkDuplicateContent(content: string, subreddit?: string): void {
+  // Rejects duplicate content, else records it and returns a function that removes that record.
+  // Check and record are one synchronous step, so parallel identical writes can't both pass. Release only
+  // when Reddit clearly refused the write: after a 5xx, network or parse failure it may have been accepted.
+  private claimContent(content: string, subreddit?: string): () => void {
     if (!this.safeMode.enabled || !this.safeMode.duplicateCheck) {
-      return
+      return () => undefined
     }
 
     const hash = this.hashContent(content)
@@ -330,10 +330,11 @@ export class RedditClient {
       )
     }
 
-    this.recentContentRecords = [
-      ...this.recentContentRecords,
-      { hash, subreddit: subreddit ?? "", timestamp: Date.now() },
-    ].slice(-this.safeMode.maxRecentHashes)
+    const claimed: ContentRecord = { hash, subreddit: subreddit ?? "", timestamp: Date.now() }
+    this.recentContentRecords = [...this.recentContentRecords, claimed].slice(-this.safeMode.maxRecentHashes)
+    return () => {
+      this.recentContentRecords = this.recentContentRecords.filter((record) => record !== claimed)
+    }
   }
 
   // Re-authenticate and return a fresh Bearer header value (throws via orThrow on failure).
@@ -411,38 +412,23 @@ export class RedditClient {
     return Left(
       new NotAuthenticatedError(
         `${tool} requires OAuth credentials (REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET). ` +
-          "Keyless mode (RSS feeds and the Arctic Shift archive) cannot provide it.",
+          "Keyless mode (the Arctic Shift archive) cannot provide it.",
       ),
     )
   }
 
-  // Keyless listings. "new" on a single subreddit comes straight from the Arctic Shift archive.
-  // Ranked sorts (and the home feed) use RSS, which Reddit retires on 2026-11-13; when RSS fails
-  // for a single subreddit, fall back to the archive's newest posts and say ranking is lost.
+  // Keyless listings come from the Arctic Shift archive, which only knows newest-first.
   private async keylessListing(
     subreddit: string,
     sort: string,
-    timeFilter: string,
     limit: number,
     after?: string,
   ): Promise<Either<RedditError, Page<RedditPost>>> {
-    const archivable = subreddit.trim() !== "" && !subreddit.includes("+")
-    if (sort === "new" && archivable) {
-      return this.arctic.listSubredditPosts(subreddit, limit, after)
-    }
-    const rss = await this.rssClient.fetchSubredditPosts(subreddit, sort, timeFilter, limit, after)
-    // Retired feeds may answer 200 with an HTML page or an empty feed, so treat "no items" as failure too.
-    const rssProblem = rss.fold(
-      (error) => Option(`failed (${error.message})`),
-      (page) => (page.items.length === 0 ? Option("returned no posts") : Option.none<string>()),
-    )
-    // An RSS cursor (a t3_ fullname) means nothing to the archive; surface the RSS failure instead.
-    const cursorFitsArchive = after === undefined || isArchiveCursor(after)
-    if (rssProblem.isEmpty || !archivable || !cursorFitsArchive) return rss
-    const archived = await this.arctic.listSubredditPosts(subreddit, limit, after)
-    return archived.map((page) => ({
+    const listed = await this.arctic.listSubredditPosts(subreddit, limit, after)
+    if (sort === "new") return listed
+    return listed.map((page) => ({
       ...page,
-      notice: `The RSS feed ${rssProblem.getOrElse(() => "failed")}, so these are the newest posts from the Arctic Shift archive, not "${sort}" ranking.`,
+      notice: `These are the newest posts from the Arctic Shift archive, not "${sort}" ranking.`,
     }))
   }
 
@@ -648,7 +634,7 @@ export class RedditClient {
     after?: string,
   ): Promise<Either<RedditError, Page<RedditPost>>> {
     if (this.keyless) {
-      return this.keylessListing(subreddit, "top", timeFilter, limit, after)
+      return this.keylessListing(subreddit, "top", limit, after)
     }
 
     const params = new URLSearchParams({
@@ -689,7 +675,7 @@ export class RedditClient {
     }
 
     if (this.keyless) {
-      return this.keylessListing(subreddit, sort, timeFilter, limit, after)
+      return this.keylessListing(subreddit, sort, limit, after)
     }
 
     const params = new URLSearchParams({ limit: limit.toString() })
@@ -778,12 +764,15 @@ export class RedditClient {
     const attempt = await Try.async(async (): Promise<RedditPost> => {
       this.validateWriteAccess()
       await this.enforceWriteRateLimit()
-      this.checkDuplicateContent(title + content, subreddit)
 
       const targetSubreddit = normalizeSubreddit(subreddit)
       if (targetSubreddit === "") {
         throw new ValidationError("A subreddit is required to create a post.")
       }
+      const authResult = await this.authenticate()
+      authResult.orThrow((e) => e)
+      const release = this.claimContent(title + content, subreddit)
+
       const finalContent = isSelf ? this.appendBotDisclosure(content) : content
       const kind = isSelf ? "self" : "link"
       const params = new URLSearchParams()
@@ -810,12 +799,14 @@ export class RedditClient {
       ).orThrow((e) => e)
 
       if (!response.ok) {
+        if (response.status < 500) release()
         throw new HttpError(response.status, `Failed to create post: HTTP ${response.status}`)
       }
 
       const json = (await response.json()) as RedditApiSubmitResponse
 
       if (json.json.errors !== undefined && json.json.errors.length > 0) {
+        release()
         const errors = json.json.errors.map((e) => e[1]).join(", ")
         throw new ApiError(`Reddit API errors: ${errors}`)
       }
@@ -850,7 +841,6 @@ export class RedditClient {
     const attempt = await Try.async(async (): Promise<RedditComment> => {
       this.validateWriteAccess()
       await this.enforceWriteRateLimit()
-      this.checkDuplicateContent(content)
 
       const finalContent = this.appendBotDisclosure(content)
       const fullThingId = normalizeFullname(postId, "t3")
@@ -861,6 +851,9 @@ export class RedditClient {
           throw new NotFoundError(`Post with ID ${postId} does not exist or is not accessible`)
         }
       }
+      const authResult = await this.authenticate()
+      authResult.orThrow((e) => e)
+      const release = this.claimContent(content)
 
       const params = new URLSearchParams()
       params.append("thing_id", fullThingId)
@@ -878,6 +871,7 @@ export class RedditClient {
       ).orThrow((e) => e)
 
       if (!response.ok) {
+        if (response.status < 500) release()
         throw new HttpError(response.status, `Failed to reply: HTTP ${response.status}`)
       }
 
@@ -900,6 +894,7 @@ export class RedditClient {
           permalink: commentData.permalink,
         }
       } else if (json.json.errors !== undefined && json.json.errors.length > 0) {
+        release()
         const errors = json.json.errors.map((e) => e[1]).join(", ")
         throw new ApiError(`Reddit API errors: ${errors}`)
       } else {
@@ -964,10 +959,12 @@ export class RedditClient {
     const attempt = await Try.async(async (): Promise<boolean> => {
       this.validateWriteAccess()
       await this.enforceWriteRateLimit()
-      this.checkDuplicateContent(newText)
 
       const finalText = this.appendBotDisclosure(newText)
       const fullThingId = normalizeFullname(thingId, defaultKind)
+      const authResult = await this.authenticate()
+      authResult.orThrow((e) => e)
+      const release = this.claimContent(newText)
 
       const params = new URLSearchParams()
       params.append("thing_id", fullThingId)
@@ -985,12 +982,14 @@ export class RedditClient {
       ).orThrow((e) => e)
 
       if (!response.ok) {
+        if (response.status < 500) release()
         throw new HttpError(response.status, `Failed to edit: HTTP ${response.status}`)
       }
 
       const json = (await response.json()) as RedditApiEditResponse
 
       if (json.json.errors !== undefined && json.json.errors.length > 0) {
+        release()
         const errors = json.json.errors.map((e) => e[1]).join(", ")
         throw new ApiError(`Reddit API errors: ${errors}`)
       }
@@ -1155,6 +1154,12 @@ export class RedditClient {
     const context = `Failed to expand comments for ${linkId}`
 
     const attempt = await Try.async(async (): Promise<readonly RedditComment[]> => {
+      // Only Reddit has this cap: the archive used in keyless mode takes up to 500 ids.
+      if (commentIds.length > 100) {
+        throw new ValidationError(
+          `Reddit expands at most 100 comment ids per call, got ${commentIds.length}. Split them into several calls.`,
+        )
+      }
       const params = new URLSearchParams({
         api_type: "json",
         link_id: normalizeFullname(linkId, "t3"),

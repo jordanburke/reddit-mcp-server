@@ -1699,6 +1699,84 @@ describe("RedditClient", () => {
       const post = result2.orThrow()
       expect(post.id).toBe("post2")
     })
+
+    describe("retrying a failed write with the same content", () => {
+      type Reply = { readonly ok: boolean; readonly status: number; readonly json?: () => Promise<unknown> }
+      const envelope = (json: unknown): Reply => ({ ok: true, status: 200, json: async () => ({ json }) })
+      const status = (code: number): Reply => ({ ok: false, status: code })
+      const accepted = envelope({
+        errors: [],
+        data: { id: "p1", things: [{ data: { id: "r1", subreddit: "test", permalink: "/r/test/comments/p/r1" } }] },
+      })
+
+      const writes: ReadonlyArray<[string, (c: RedditClient) => Promise<unknown>]> = [
+        ["reply", (c) => c.replyToPost("t1_abc123", "Same text")],
+        ["create", (c) => c.createPost("test", "Title", "Same text")],
+        ["edit", (c) => c.editComment("abc123", "Same text")],
+      ]
+
+      // Serves `replies` to the write endpoints in order. Every read is a 404, including createPost's read-back.
+      const setup = (...replies: ReadonlyArray<Reply | Error>) => {
+        const sendWrite = vi.fn()
+        replies.forEach((reply) =>
+          reply instanceof Error ? sendWrite.mockRejectedValueOnce(reply) : sendWrite.mockResolvedValueOnce(reply),
+        )
+        const authenticate = vi.fn(async (): Promise<Reply> => ({
+          ok: true,
+          status: 200,
+          json: async () => ({ access_token: "t", expires_in: 3600 }),
+        }))
+        mockFetch.mockImplementation(async (url: string) => {
+          if (url.includes("access_token")) return authenticate()
+          return /\/api\/(submit|comment|editusertext)$/.test(url) ? sendWrite() : status(404)
+        })
+        const safeClient = new RedditClient({
+          ...mockConfig,
+          safeMode: { enabled: true, mode: "standard", writeDelayMs: 0, duplicateCheck: true, maxRecentHashes: 10 },
+        })
+        return { safeClient, sendWrite, authenticate }
+      }
+
+      describe.each(writes)("%s", (_name, write) => {
+        it.each([
+          ["a 4xx", status(403)],
+          ["errors in the response", envelope({ errors: [["BAD", "refused", "text"]] })],
+        ])("is allowed after %s, then blocked once accepted", async (_label, refusal) => {
+          const { safeClient, sendWrite } = setup(refusal, accepted, accepted)
+          await write(safeClient)
+          await write(safeClient)
+          expect(sendWrite).toHaveBeenCalledTimes(2)
+          await write(safeClient)
+          expect(sendWrite).toHaveBeenCalledTimes(2)
+        })
+
+        it.each([
+          ["a 5xx", status(500)],
+          ["a network error", new Error("socket hang up")],
+          ["an unreadable response", { ok: true, status: 200, json: () => Promise.reject(new Error("bad JSON")) }],
+        ])("is blocked after %s, since Reddit may have accepted it", async (_label, failure) => {
+          const { safeClient, sendWrite } = setup(failure, accepted)
+          await write(safeClient)
+          await write(safeClient)
+          expect(sendWrite).toHaveBeenCalledTimes(1)
+        })
+
+        it("is allowed after an auth failure, since nothing was sent", async () => {
+          const { safeClient, sendWrite, authenticate } = setup(accepted)
+          authenticate.mockResolvedValueOnce(status(503))
+          await write(safeClient)
+          expect(sendWrite).not.toHaveBeenCalled()
+          await write(safeClient)
+          expect(sendWrite).toHaveBeenCalledTimes(1)
+        })
+
+        it("sends only one of two identical parallel calls", async () => {
+          const { safeClient, sendWrite } = setup(accepted, accepted)
+          await Promise.all([write(safeClient), write(safeClient)])
+          expect(sendWrite).toHaveBeenCalledTimes(1)
+        })
+      })
+    })
   })
 
   describe("editComment", () => {
@@ -2362,6 +2440,31 @@ describe("RedditClient", () => {
         expect(result.value.message).toBe("Failed to expand comments for p1: HTTP 400")
         expect(result.value._tag).toBe("HttpError")
       }
+    })
+
+    describe("with more than 100 ids", () => {
+      const ids = Array.from({ length: 101 }, (_, i) => `c${i}`)
+
+      it("rejects them before calling Reddit", async () => {
+        const result = await client.getMoreComments("p1", ids)
+
+        expect(result.isLeft()).toBe(true)
+        if (result.isLeft()) expect(result.value._tag).toBe("ValidationError")
+        expect(mockFetch).not.toHaveBeenCalled()
+      })
+
+      it("still sends them to the archive in keyless mode", async () => {
+        mockFetch.mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          text: async () => '{"data":[]}',
+        })
+        const keyless = new RedditClient({ clientId: "", clientSecret: "", userAgent: "TestApp/1.0.0" })
+
+        expect((await keyless.getMoreComments("p1", ids)).isRight()).toBe(true)
+        expect(mockFetch).toHaveBeenCalledTimes(1)
+      })
     })
   })
 
