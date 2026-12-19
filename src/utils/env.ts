@@ -21,8 +21,8 @@ export function readEnv(name: string, env: NodeJS.ProcessEnv = process.env): Opt
 }
 
 const ARCHIVE_DEFAULT_RETRIES = 1
-// Each wait is up to 10s and get_post_comments makes two archive requests, so two retries can wait 40s.
-// More could outlast the MCP TypeScript client's 60s default request timeout.
+// Each wait is up to 10s and get_post_comments makes two archive requests, so two retries can wait 40s,
+// plus the time the requests take. The MCP TypeScript client's default request timeout is 60s.
 const ARCHIVE_MAX_RETRIES = 2
 
 /** Retries of a throttled archive query, from `REDDIT_ARCHIVE_MAX_RETRIES`: 0 to 2, default 1. */

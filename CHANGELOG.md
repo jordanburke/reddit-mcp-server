@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.2.0] - 2026-12-19
+
+### Added
+
+- `REDDIT_ARCHIVE_MAX_RETRIES` sets how many times a throttled or timed-out Arctic Shift query is retried (#47, closes #46). The default is `1`, as before. Set `2` for a second retry, the most allowed, or `0` for none. Without a reset header, the wait doubles from 3 to 6 seconds on the second retry
+
+### Changed
+
+- `search_reddit`, `get_user_posts`, `get_user_comments` and `get_post_comments` show times in UTC, such as `2023-11-14 22:13:20 UTC`, instead of the server's local time with no label (#57). Anything that parses the old format needs updating
+- somamcp 2.19.0. stdio and HTTP responses are unchanged
+
 ## [2.1.0] - 2026-12-16
 
 ### Changed

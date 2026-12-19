@@ -1,6 +1,6 @@
 {
   "name": "reddit-mcp-server",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "A Model Context Protocol (MCP) server for Reddit with full read AND write operations - create posts, reply, edit, and delete content.",
   "type": "module",
   "main": "dist/index.js",

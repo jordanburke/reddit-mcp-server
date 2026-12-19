@@ -239,7 +239,7 @@ REDDIT_CACHE_MAX_MB=50           # Cache size cap in MB (LRU eviction beyond thi
 
 # Rate-Limit Retry (optional, defaults to 3)
 REDDIT_MAX_RETRIES=3             # Retries on HTTP 429 with Retry-After backoff (0 disables)
-REDDIT_ARCHIVE_MAX_RETRIES=1     # Retries of a throttled Arctic Shift query (at most 2, 0 disables)
+REDDIT_ARCHIVE_MAX_RETRIES=1     # Retries of a throttled Arctic Shift query (default 1, at most 2, 0 disables)
 
 # Transport Configuration
 # TRANSPORT_TYPE=httpStream       # Serve Streamable HTTP at /mcp (default: stdio)
