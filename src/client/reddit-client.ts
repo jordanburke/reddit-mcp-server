@@ -44,7 +44,7 @@ import type {
   UserContent,
 } from "../types"
 import { normalizeFullname, normalizeSubreddit, normalizeThingId, normalizeUsername } from "../utils/reddit-identifiers"
-import { ArcticShiftClient } from "./arctic-shift-client"
+import { ArcticShiftClient, THROTTLE_DELAYS } from "./arctic-shift-client"
 import type { RedditError } from "./errors"
 import {
   ApiError,
@@ -135,7 +135,10 @@ export class RedditClient {
 
     this.retry = config.retry ?? { maxRetries: 3, baseDelayMs: 1000, maxDelayMs: 60000 }
     this.keyless = this.authMode === "anonymous" || (this.authMode === "auto" && !this.hasCredentials)
-    this.arctic = new ArcticShiftClient(this.userAgent, this.cache)
+    this.arctic = new ArcticShiftClient(this.userAgent, this.cache, {
+      ...THROTTLE_DELAYS,
+      maxRetries: config.archiveMaxRetries ?? THROTTLE_DELAYS.maxRetries,
+    })
   }
 
   private determineBaseUrl(): string {

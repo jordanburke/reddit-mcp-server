@@ -17,7 +17,7 @@ import type {
   SafeModeConfig,
   UserContent,
 } from "./types"
-import { hasUserCredentials, readEnv } from "./utils/env"
+import { hasUserCredentials, readArchiveMaxRetries, readEnv } from "./utils/env"
 import {
   formatCommentInfo,
   formatPostInfo,
@@ -290,6 +290,7 @@ async function setupRedditClient() {
     botDisclosure: botDisclosureConfig,
     cache: cacheConfig,
     retry: retryConfig,
+    archiveMaxRetries: readArchiveMaxRetries(),
   })
 
   console.error("[Setup] Reddit client initialized")

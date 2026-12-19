@@ -20,6 +20,19 @@ export function readEnv(name: string, env: NodeJS.ProcessEnv = process.env): Opt
   return Option(env[name]).filter((value) => value.trim() !== "" && !UNFILLED_PLACEHOLDER.test(value))
 }
 
+const ARCHIVE_DEFAULT_RETRIES = 1
+// Each wait is up to 10s and get_post_comments makes two archive requests, so two retries can wait 40s.
+// More could outlast the MCP TypeScript client's 60s default request timeout.
+const ARCHIVE_MAX_RETRIES = 2
+
+/** Retries of a throttled archive query, from `REDDIT_ARCHIVE_MAX_RETRIES`: 0 to 2, default 1. */
+export function readArchiveMaxRetries(env: NodeJS.ProcessEnv = process.env): number {
+  const retries = Number(readEnv("REDDIT_ARCHIVE_MAX_RETRIES", env).getOrElse(() => String(ARCHIVE_DEFAULT_RETRIES)))
+  return Number.isFinite(retries) && retries >= 0
+    ? Math.min(Math.floor(retries), ARCHIVE_MAX_RETRIES)
+    : ARCHIVE_DEFAULT_RETRIES
+}
+
 /** True when both `REDDIT_USERNAME` and `REDDIT_PASSWORD` are set to non-blank values. */
 export function hasUserCredentials(env: NodeJS.ProcessEnv = process.env): boolean {
   return readEnv("REDDIT_USERNAME", env).isSome() && readEnv("REDDIT_PASSWORD", env).isSome()

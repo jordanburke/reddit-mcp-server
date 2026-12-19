@@ -109,7 +109,7 @@ pnpm lint:fix
    - Sorts by creation date only: no hot/top ranking, no home feed, no multireddits (`a+b` is rejected)
    - Pagination cursor is the `created_utc` of the last item, passed back as `before`; it must be digits (validated before use)
    - Scores lag (often 0/1 on recent posts) and comment coverage can be incomplete; pages carry `source: "arctic"` and `index.ts` appends an archive disclaimer
-   - Errors are `{data: null, error}`; empty `data` on a lookup is `NotFoundError`. 429 and "Timeout. Maybe slow down a bit" are throttling, retried once after the `X-RateLimit-Reset` seconds (capped at 10s; 3s when the header is absent). The header sits on every response and marks the next minute boundary, so only a second 429 reports it; a second timeout says to wait a few seconds
+   - Errors are `{data: null, error}`; empty `data` on a lookup is `NotFoundError`. 429 and "Timeout. Maybe slow down a bit" are throttling, retried `REDDIT_ARCHIVE_MAX_RETRIES` times (default 1, at most 2, `0` disables; `readArchiveMaxRetries` in `src/utils/env.ts` explains the limit) after the `X-RateLimit-Reset` seconds (capped at 10s; when the header is absent, 3s doubled on each later retry, capped at 10s). The header sits on every response and marks the next minute boundary, so only a final 429 reports it; a final timeout says to wait a few seconds
    - Shares `RedditClient`'s `ResponseCache`; sends the server's User-Agent
 
 3. **Server and Tools** (`src/index.ts`): There is no `src/tools/` directory — every MCP tool is registered here with `server.addTool`:
@@ -239,6 +239,7 @@ REDDIT_CACHE_MAX_MB=50           # Cache size cap in MB (LRU eviction beyond thi
 
 # Rate-Limit Retry (optional, defaults to 3)
 REDDIT_MAX_RETRIES=3             # Retries on HTTP 429 with Retry-After backoff (0 disables)
+REDDIT_ARCHIVE_MAX_RETRIES=1     # Retries of a throttled Arctic Shift query (at most 2, 0 disables)
 
 # Transport Configuration
 # TRANSPORT_TYPE=httpStream       # Serve Streamable HTTP at /mcp (default: stdio)
