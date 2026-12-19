@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { hasUserCredentials, readEnv } from "../env"
+import { hasUserCredentials, readArchiveMaxRetries, readEnv } from "../env"
 
 describe("readEnv", () => {
   it("returns a set value as written", () => {
@@ -26,6 +26,21 @@ describe("readEnv", () => {
 
   it("falls back to a default for an empty value", () => {
     expect(readEnv("PORT", { PORT: "" }).getOrElse(() => "3000")).toBe("3000")
+  })
+})
+
+describe("readArchiveMaxRetries", () => {
+  it.each([
+    ["unset", {}, 1],
+    ["blank", { REDDIT_ARCHIVE_MAX_RETRIES: "" }, 1],
+    ["not a number", { REDDIT_ARCHIVE_MAX_RETRIES: "lots" }, 1],
+    ["negative", { REDDIT_ARCHIVE_MAX_RETRIES: "-1" }, 1],
+    ["0, which disables retries", { REDDIT_ARCHIVE_MAX_RETRIES: "0" }, 0],
+    ["2", { REDDIT_ARCHIVE_MAX_RETRIES: "2" }, 2],
+    ["fractional", { REDDIT_ARCHIVE_MAX_RETRIES: "1.9" }, 1],
+    ["over the limit", { REDDIT_ARCHIVE_MAX_RETRIES: "6" }, 2],
+  ])("when %s", (_label, env: NodeJS.ProcessEnv, expected) => {
+    expect(readArchiveMaxRetries(env)).toBe(expected)
   })
 })
 

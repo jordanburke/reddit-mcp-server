@@ -139,21 +139,21 @@ Write tools need Reddit's API, so they need OAuth credentials plus `REDDIT_USERN
 
 ### Environment Variables
 
-| Variable                | Required | Default        | Description                                                           |
-| ----------------------- | -------- | -------------- | --------------------------------------------------------------------- |
-| `REDDIT_CLIENT_ID`      | No       | -              | Reddit app client ID (omit for keyless mode)                          |
-| `REDDIT_CLIENT_SECRET`  | No       | -              | Reddit app client secret                                              |
-| `REDDIT_USERNAME`       | No       | -              | Reddit username (for write operations)                                |
-| `REDDIT_PASSWORD`       | No       | -              | Reddit password (for write operations)                                |
-| `REDDIT_USER_AGENT`     | No       | Auto-generated | Custom User-Agent string                                              |
-| `REDDIT_AUTH_MODE`      | No       | `auto`         | Authentication mode: `auto`, `authenticated` (`anonymous` deprecated) |
-| `REDDIT_SAFE_MODE`      | No       | `standard`     | Write safeguards: `off`, `standard`, `strict`                         |
-| `REDDIT_BOT_DISCLOSURE` | No       | `off`          | Bot disclosure footer: `auto`, `off`                                  |
-| `REDDIT_BOT_FOOTER`     | No       | Built-in       | Custom bot footer text (when disclosure is `auto`)                    |
-| `REDDIT_CACHE`          | No       | `on`           | In-memory caching of read requests: `on`, `off`                       |
-| `REDDIT_CACHE_MAX_MB`   | No       | `50`           | Cache size cap in MB (LRU eviction beyond this)                       |
-| `REDDIT_MAX_RETRIES`    | No       | `3`            | Retries on HTTP 429 with Retry-After backoff (`0` to disable)         |
-| `ARCTIC_MAX_RETRIES`    | No       | `1`            | Retries of a throttled Arctic Shift query (`0` to disable)            |
+| Variable                     | Required | Default        | Description                                                             |
+| ---------------------------- | -------- | -------------- | ----------------------------------------------------------------------- |
+| `REDDIT_CLIENT_ID`           | No       | -              | Reddit app client ID (omit for keyless mode)                            |
+| `REDDIT_CLIENT_SECRET`       | No       | -              | Reddit app client secret                                                |
+| `REDDIT_USERNAME`            | No       | -              | Reddit username (for write operations)                                  |
+| `REDDIT_PASSWORD`            | No       | -              | Reddit password (for write operations)                                  |
+| `REDDIT_USER_AGENT`          | No       | Auto-generated | Custom User-Agent string                                                |
+| `REDDIT_AUTH_MODE`           | No       | `auto`         | Authentication mode: `auto`, `authenticated` (`anonymous` deprecated)   |
+| `REDDIT_SAFE_MODE`           | No       | `standard`     | Write safeguards: `off`, `standard`, `strict`                           |
+| `REDDIT_BOT_DISCLOSURE`      | No       | `off`          | Bot disclosure footer: `auto`, `off`                                    |
+| `REDDIT_BOT_FOOTER`          | No       | Built-in       | Custom bot footer text (when disclosure is `auto`)                      |
+| `REDDIT_CACHE`               | No       | `on`           | In-memory caching of read requests: `on`, `off`                         |
+| `REDDIT_CACHE_MAX_MB`        | No       | `50`           | Cache size cap in MB (LRU eviction beyond this)                         |
+| `REDDIT_MAX_RETRIES`         | No       | `3`            | Retries on HTTP 429 with Retry-After backoff (`0` to disable)           |
+| `REDDIT_ARCHIVE_MAX_RETRIES` | No       | `1`            | Retries of a throttled Arctic Shift query (at most `2`, `0` to disable) |
 
 Credentials are optional. See [Keyless Mode](#keyless-mode) for what works without them.
 
@@ -281,7 +281,7 @@ Without OAuth credentials, reads come from the [Arctic Shift](https://github.com
 | `get_subreddit_info`, `get_subreddit_rules` | Arctic Shift   |                                                                                                        |
 | `search_reddit`                             | Arctic Shift   | Posts need `subreddit`; `type=sr` matches name prefixes; no `type=user`                                |
 
-**Archive caveats:** scores and comment counts lag, and are often 0 or 1 on recent posts. Keyword search on large subreddits is slow, and the archive throttles it. The server waits up to 10 seconds and retries once. If that fails too, the error says when to retry. Every archive result ends with a note naming the source.
+**Archive caveats:** scores and comment counts lag, and are often 0 or 1 on recent posts. Keyword search on large subreddits is slow, and the archive throttles it. The server waits up to 10 seconds and retries once. Set `REDDIT_ARCHIVE_MAX_RETRIES=2` for a second retry, or `0` for none. If the last try fails, the error says when to try again. Every archive result ends with a note naming the source.
 
 **Still needs OAuth:** `get_trending_subreddits`, `get_post_flairs`, `get_me`, `get_my_overview`, `get_my_saved`, `search_reddit` with `type=user`, and all write tools.
 

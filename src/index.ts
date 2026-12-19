@@ -17,7 +17,7 @@ import type {
   SafeModeConfig,
   UserContent,
 } from "./types"
-import { hasUserCredentials, readEnv } from "./utils/env"
+import { hasUserCredentials, readArchiveMaxRetries, readEnv } from "./utils/env"
 import {
   formatCommentInfo,
   formatPostInfo,
@@ -279,11 +279,6 @@ async function setupRedditClient() {
     maxDelayMs: 60_000,
   }
 
-  // Retry a throttled Arctic Shift query (keyless reads); default 1, 0 disables
-  const archiveMaxRetriesRaw = Number(readEnv("ARCTIC_MAX_RETRIES").getOrElse(() => "1"))
-  const archiveMaxRetries =
-    Number.isFinite(archiveMaxRetriesRaw) && archiveMaxRetriesRaw >= 0 ? Math.floor(archiveMaxRetriesRaw) : 1
-
   const client = initializeRedditClient({
     clientId: clientId ?? "",
     clientSecret: clientSecret ?? "",
@@ -295,7 +290,7 @@ async function setupRedditClient() {
     botDisclosure: botDisclosureConfig,
     cache: cacheConfig,
     retry: retryConfig,
-    archiveMaxRetries,
+    archiveMaxRetries: readArchiveMaxRetries(),
   })
 
   console.error("[Setup] Reddit client initialized")

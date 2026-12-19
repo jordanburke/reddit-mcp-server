@@ -584,6 +584,24 @@ describe("RedditClient keyless routing", () => {
     expect(mockFetch).not.toHaveBeenCalled()
   })
 
+  it.each([
+    [0, 1],
+    [2, 3],
+  ])("with archiveMaxRetries %i, sends a throttled query %i time(s)", async (archiveMaxRetries, requests) => {
+    vi.useFakeTimers()
+    try {
+      mockFetch.mockResolvedValue(jsonResponse('{"data":null,"error":"Timeout. Maybe slow down a bit"}', 422))
+
+      const pending = new RedditClient({ ...keylessConfig, archiveMaxRetries }).browseSubreddit("programming", "new")
+      await vi.runAllTimersAsync()
+
+      expect((await pending).isLeft()).toBe(true)
+      expect(mockFetch).toHaveBeenCalledTimes(requests)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("routes get_post_comments to the archive", async () => {
     mockFetch
       .mockResolvedValueOnce(jsonResponse(fixture("posts-ids")))

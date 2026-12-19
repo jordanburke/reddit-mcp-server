@@ -50,7 +50,7 @@ const CURSOR_PATTERN = /^\d{9,10}$/
 // Arctic answers 429, or "Timeout. Maybe slow down a bit", when it is throttling (keyword
 // search especially). Its X-RateLimit-Reset header gives seconds until the window resets, but
 // the limit is load-based and a retry usually succeeds well before that, so the wait is capped.
-// maxRetries is how many times a throttled query is retried (ARCTIC_MAX_RETRIES, default 1).
+// maxRetries is how many times a throttled query is retried (REDDIT_ARCHIVE_MAX_RETRIES, default 1).
 export type ThrottleDelays = { readonly fallbackMs: number; readonly maxWaitMs: number; readonly maxRetries: number }
 export const THROTTLE_DELAYS: ThrottleDelays = { fallbackMs: 3_000, maxWaitMs: 10_000, maxRetries: 1 }
 
