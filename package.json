@@ -72,7 +72,7 @@
   "dependencies": {
     "dotenv": "^18.0.10",
     "functype": "^2.6.0",
-    "somamcp": "^2.15.0",
+    "somamcp": "^2.19.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
