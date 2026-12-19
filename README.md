@@ -11,6 +11,8 @@ A Model Context Protocol (MCP) server for interacting with Reddit - fetch posts,
   <img width="380" height="200" src="https://glama.ai/mcp/servers/@jordanburke/reddit-mcp-server/badge" alt="reddit-mcp-server MCP server" />
 </a>
 
+> **More from the same maintainer:** [MCP servers for Microsoft 365, FDA data, patents and more](https://sapientsai.com/mcp-servers/), and [Agent Todo](https://agent-todo.com), which puts Microsoft To Do, Google Tasks and Todoist inside Claude and ChatGPT.
+
 ## Reddit is closing its public API
 
 Reddit announced on 2026-09-30 that it is ending RSS feeds and its public Data API, and moving apps to its Developer Platform ([r/redditdev post](https://www.reddit.com/r/redditdev/comments/1wubcvf/), [r/modnews post](https://www.reddit.com/r/modnews/comments/1wubgvt/)):
