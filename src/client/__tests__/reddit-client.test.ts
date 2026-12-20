@@ -2202,7 +2202,7 @@ describe("RedditClient", () => {
       expect(result.isLeft()).toBe(true)
       if (result.isLeft()) {
         expect(result.value._tag).toBe("NotAuthenticatedError")
-        expect(result.value.message).toBe("Fetching your account requires REDDIT_USERNAME")
+        expect(result.value.message).toBe("Fetching your account requires REDDIT_USERNAME or a web session")
       }
     })
   })
@@ -2297,7 +2297,7 @@ describe("RedditClient", () => {
       expect(result.isLeft()).toBe(true)
       if (result.isLeft()) {
         expect(result.value._tag).toBe("NotAuthenticatedError")
-        expect(result.value.message).toBe("Fetching saved content requires REDDIT_USERNAME")
+        expect(result.value.message).toBe("Fetching saved content requires REDDIT_USERNAME or a web session")
       }
     })
   })
