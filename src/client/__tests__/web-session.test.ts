@@ -106,19 +106,66 @@ describe("RedditClient web session mode", () => {
     expect(apiInit.headers.Authorization).toBe(`Bearer ${token}`)
   })
 
-  it("falls back to www.reddit.com with the cookie when oauth answers 403", async () => {
+  it("returns a 403 error without falling back to another host", async () => {
     const token = jwt({ sub: "t2_session", exp: Math.floor(Date.now() / 1000) + 3600 })
     mockFetch.mockResolvedValueOnce(minted(token))
     mockFetch.mockResolvedValueOnce({ ok: false, status: 403, statusText: "Forbidden" })
-    mockFetch.mockResolvedValueOnce(ok(subredditJson))
 
     const result = await new RedditClient(sessionConfig).getSubredditInfo("science")
 
+    const error = result.fold(
+      (e) => e,
+      () => undefined,
+    )
+    expect(error?._tag).toBe("HttpError")
+    expect(error?._tag === "HttpError" ? error.status : undefined).toBe(403)
+    expect(mockFetch).toHaveBeenCalledTimes(2)
+    expect(mockFetch.mock.calls.map((call) => call[0])).toEqual([
+      "https://accounts.reddit.com/api/access_token",
+      "https://oauth.reddit.com/r/science/about.json",
+    ])
+  })
+
+  it("ignores the session cookie in auto mode and stays keyless", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      statusText: "OK",
+      headers: new Headers(),
+      text: async () => JSON.stringify({ data: [subredditJson.data] }),
+    })
+
+    const client = new RedditClient({
+      clientId: "",
+      clientSecret: "",
+      userAgent: "TestApp/1.0.0",
+      authMode: "auto",
+      sessionCookie: "reddit_session=abc; token_v2=xyz",
+      retry: { maxRetries: 0, baseDelayMs: 0, maxDelayMs: 60000 },
+    })
+    const result = await client.getSubredditInfo("science")
+
     expect(result.isRight()).toBe(true)
-    const [fallbackUrl, fallbackInit] = mockFetch.mock.calls[2]
-    expect(fallbackUrl).toBe("https://www.reddit.com/r/science/about.json")
-    expect(fallbackInit.headers.Cookie).toBe("reddit_session=abc; token_v2=xyz")
-    expect(fallbackInit.headers.Authorization).toBeUndefined()
+    expect(client.isSession).toBe(false)
+    expect(client.keyless).toBe(true)
+    const [url] = mockFetch.mock.calls[0]
+    expect(url).toContain("https://arctic-shift.photon-reddit.com/api/subreddits/search")
+    expect(url).not.toContain("accounts.reddit.com")
+  })
+
+  it("resolves the session account from /api/v1/me even when REDDIT_USERNAME is set", async () => {
+    const token = jwt({ sub: "t2_session", exp: Math.floor(Date.now() / 1000) + 3600 })
+    mockFetch.mockResolvedValueOnce(minted(token))
+    mockFetch.mockResolvedValueOnce(ok(meJson))
+    mockFetch.mockResolvedValueOnce(ok({ data: { children: [], after: null, before: null } }))
+
+    const result = await new RedditClient({ ...sessionConfig, username: "someoneelse" }).getMySaved()
+
+    expect(result.isRight()).toBe(true)
+    const urls = mockFetch.mock.calls.map((call) => call[0])
+    expect(urls[1]).toBe("https://oauth.reddit.com/api/v1/me")
+    expect(urls[2]).toContain("/user/sessionuser/saved.json")
+    expect(urls.join(" ")).not.toContain("someoneelse")
   })
 
   it("rejects a signed-out session cookie", async () => {

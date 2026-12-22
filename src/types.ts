@@ -46,8 +46,8 @@ export type RedditClientConfig = {
   readonly authMode?: RedditAuthMode
   /**
    * Cookie header for a signed-in reddit.com browser session (`reddit_session`, optionally `token_v2`).
-   * Used by the "session" auth mode (and by "auto" when no API credentials are set), which mints
-   * short-lived OAuth bearers from the cookie instead of using a registered API app.
+   * Used only by the "session" auth mode, which mints short-lived OAuth bearers from the cookie
+   * instead of using a registered API app. Other modes ignore it.
    */
   readonly sessionCookie?: string
   readonly safeMode?: SafeModeConfig
