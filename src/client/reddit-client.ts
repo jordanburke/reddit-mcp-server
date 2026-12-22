@@ -85,9 +85,6 @@ const SESSION_ANDROID_CLIENT_ID = "ohXpoqrZYub1kg"
 // Refresh a minute before the bearer's own expiry so a request cannot race it.
 const SESSION_TOKEN_MARGIN_MS = 60_000
 const SESSION_TOKEN_FALLBACK_TTL_MS = 24 * 60 * 60 * 1000
-// When oauth.reddit.com answers a cookie/bearer request with a 403 block page, reads fall back to
-// these hosts with the session cookie, the route rotation Apollo-Reborn uses (oauth -> www -> old).
-const SESSION_FALLBACK_HOSTS: readonly string[] = ["https://www.reddit.com", "https://old.reddit.com"]
 
 type SessionTokenKind = "web" | "android"
 
@@ -123,7 +120,6 @@ export class RedditClient {
   private readonly authMode: RedditAuthMode
   private readonly hasCredentials: boolean
   private readonly sessionCookie?: string
-  private readonly hasSession: boolean
   // Web-session auth: requests carry a bearer minted from the cookie, not an API app token.
   readonly isSession: boolean
   private readonly safeMode: SafeModeConfig
@@ -165,9 +161,8 @@ export class RedditClient {
     this.authMode = config.authMode ?? "auto"
     this.hasCredentials = Boolean(this.clientId && this.clientSecret)
     this.sessionCookie = config.sessionCookie
-    this.hasSession = Boolean(config.sessionCookie)
-    this.isSession =
-      this.authMode === "session" || (this.authMode === "auto" && !this.hasCredentials && this.hasSession)
+    // Strict opt-in: auto ignores the cookie, so only an explicit session mode uses the browser session.
+    this.isSession = this.authMode === "session"
     this.baseUrl = this.determineBaseUrl()
 
     this.safeMode = config.safeMode ?? {
@@ -183,8 +178,7 @@ export class RedditClient {
     this.cache = config.cache?.enabled === true ? new ResponseCache({ maxBytes: config.cache.maxBytes }) : undefined
 
     this.retry = config.retry ?? { maxRetries: 3, baseDelayMs: 1000, maxDelayMs: 60000 }
-    this.keyless =
-      this.authMode === "anonymous" || (this.authMode === "auto" && !this.hasCredentials && !this.hasSession)
+    this.keyless = this.authMode === "anonymous" || (this.authMode === "auto" && !this.hasCredentials)
     this.arctic = new ArcticShiftClient(this.userAgent, this.cache, {
       ...THROTTLE_DELAYS,
       maxRetries: config.archiveMaxRetries ?? THROTTLE_DELAYS.maxRetries,
@@ -200,7 +194,7 @@ export class RedditClient {
       case "session":
         return "https://oauth.reddit.com"
       case "auto":
-        return this.hasCredentials || this.hasSession ? "https://oauth.reddit.com" : "https://www.reddit.com"
+        return this.hasCredentials ? "https://oauth.reddit.com" : "https://www.reddit.com"
     }
   }
 
@@ -252,14 +246,7 @@ export class RedditClient {
         return this.fetchWithRetry(targetUrl, options, { ...targetHeaders, Authorization: authorization }, path, 0)
       }
 
-      const primary = await sendWithReauth(url, headers)
-
-      // Session reads that hit a 403 block page try www, then old, with the cookie instead of the bearer.
-      // Writes are never resent, so a rejected POST cannot be applied twice.
-      const response =
-        this.isSession && primary.status === 403 && method === "GET"
-          ? await this.fallbackSessionRead(path, options, headers, 0, primary)
-          : primary
+      const response = await sendWithReauth(url, headers)
 
       // Cache successful read responses and return a fresh, readable Response.
       // (A fetch Response body can only be consumed once, so we re-wrap the text.)
@@ -431,27 +418,6 @@ export class RedditClient {
     const result = await this.authenticate()
     result.orThrow((e) => e)
     return `Bearer ${this.accessToken}`
-  }
-
-  // Session reads that hit a 403 block page try www, then old, with the cookie instead of the bearer.
-  private async fallbackSessionRead(
-    path: string,
-    options: RequestInit,
-    headers: Record<string, string>,
-    index: number,
-    last: Response,
-  ): Promise<Response> {
-    const host = SESSION_FALLBACK_HOSTS.at(index)
-    if (host === undefined || this.sessionCookie === undefined) return last
-    const { Authorization: _authorization, ...cookieHeaders } = headers
-    const fallback = await this.fetchWithRetry(
-      `${host}${path}`,
-      options,
-      { ...cookieHeaders, Cookie: this.sessionCookie },
-      path,
-      0,
-    )
-    return fallback.status === 403 ? this.fallbackSessionRead(path, options, headers, index + 1, fallback) : fallback
   }
 
   // Search is the one route oauth.reddit.com refuses the web client's bearer for; the Android app's works.
@@ -710,11 +676,11 @@ export class RedditClient {
     )
   }
 
-  // The signed-in account's username: the configured one, else /api/v1/me for a web session.
+  // The signed-in account's username: /api/v1/me for a web session (the cookie's account, never
+  // REDDIT_USERNAME), or the configured one for username/password credentials.
   private async resolveUsername(): Promise<Option<string>> {
-    if (this.username !== undefined) return Option(this.username)
+    if (!this.isSession) return this.username !== undefined ? Option(this.username) : Option.none()
     if (this.resolvedUsername !== undefined) return Option(this.resolvedUsername)
-    if (!this.isSession) return Option.none()
     const response = (await this.makeRequest("/api/v1/me")).fold(
       () => undefined,
       (value) => value,
@@ -1065,7 +1031,7 @@ export class RedditClient {
 
       if (json.json.data?.things !== undefined && json.json.data.things.length > 0) {
         const commentData = json.json.data.things[0].data
-        const author = this.username ?? this.resolvedUsername ?? "[unknown]"
+        const author = (await this.resolveUsername()).orUndefined() ?? "[unknown]"
         return {
           id: commentData.id,
           author,

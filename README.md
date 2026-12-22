@@ -141,23 +141,23 @@ Write tools need Reddit's API, so they need OAuth credentials plus `REDDIT_USERN
 
 ### Environment Variables
 
-| Variable                     | Required | Default        | Description                                                                      |
-| ---------------------------- | -------- | -------------- | -------------------------------------------------------------------------------- |
-| `REDDIT_CLIENT_ID`           | No       | -              | Reddit app client ID (omit for keyless mode)                                     |
-| `REDDIT_CLIENT_SECRET`       | No       | -              | Reddit app client secret                                                         |
-| `REDDIT_USERNAME`            | No       | -              | Reddit username (for write operations)                                           |
-| `REDDIT_PASSWORD`            | No       | -              | Reddit password (for write operations)                                           |
-| `REDDIT_USER_AGENT`          | No       | Auto-generated | Custom User-Agent string                                                         |
-| `REDDIT_AUTH_MODE`           | No       | `auto`         | Authentication mode: `auto`, `authenticated`, `session` (`anonymous` deprecated) |
-| `REDDIT_SESSION_COOKIE`      | No       | -              | Cookie header from a signed-in reddit.com browser session (web session mode)     |
-| `REDDIT_SESSION_COOKIE_FILE` | No       | -              | File holding that cookie header (alternative to `REDDIT_SESSION_COOKIE`)         |
-| `REDDIT_SAFE_MODE`           | No       | `standard`     | Write safeguards: `off`, `standard`, `strict`                                    |
-| `REDDIT_BOT_DISCLOSURE`      | No       | `off`          | Bot disclosure footer: `auto`, `off`                                             |
-| `REDDIT_BOT_FOOTER`          | No       | Built-in       | Custom bot footer text (when disclosure is `auto`)                               |
-| `REDDIT_CACHE`               | No       | `on`           | In-memory caching of read requests: `on`, `off`                                  |
-| `REDDIT_CACHE_MAX_MB`        | No       | `50`           | Cache size cap in MB (LRU eviction beyond this)                                  |
-| `REDDIT_MAX_RETRIES`         | No       | `3`            | Retries on HTTP 429 with Retry-After backoff (`0` to disable)                    |
-| `REDDIT_ARCHIVE_MAX_RETRIES` | No       | `1`            | Retries of a throttled Arctic Shift query (at most `2`, `0` to disable)          |
+| Variable                     | Required | Default        | Description                                                                                      |
+| ---------------------------- | -------- | -------------- | ------------------------------------------------------------------------------------------------ |
+| `REDDIT_CLIENT_ID`           | No       | -              | Reddit app client ID (omit for keyless mode)                                                     |
+| `REDDIT_CLIENT_SECRET`       | No       | -              | Reddit app client secret                                                                         |
+| `REDDIT_USERNAME`            | No       | -              | Reddit username (for write operations)                                                           |
+| `REDDIT_PASSWORD`            | No       | -              | Reddit password (for write operations)                                                           |
+| `REDDIT_USER_AGENT`          | No       | Auto-generated | Custom User-Agent string                                                                         |
+| `REDDIT_AUTH_MODE`           | No       | `auto`         | Authentication mode: `auto`, `authenticated`, `session` (`anonymous` deprecated)                 |
+| `REDDIT_SESSION_COOKIE`      | No       | -              | Cookie header from a signed-in reddit.com browser session (only with `REDDIT_AUTH_MODE=session`) |
+| `REDDIT_SESSION_COOKIE_FILE` | No       | -              | File holding that cookie header (alternative to `REDDIT_SESSION_COOKIE`)                         |
+| `REDDIT_SAFE_MODE`           | No       | `standard`     | Write safeguards: `off`, `standard`, `strict`                                                    |
+| `REDDIT_BOT_DISCLOSURE`      | No       | `off`          | Bot disclosure footer: `auto`, `off`                                                             |
+| `REDDIT_BOT_FOOTER`          | No       | Built-in       | Custom bot footer text (when disclosure is `auto`)                                               |
+| `REDDIT_CACHE`               | No       | `on`           | In-memory caching of read requests: `on`, `off`                                                  |
+| `REDDIT_CACHE_MAX_MB`        | No       | `50`           | Cache size cap in MB (LRU eviction beyond this)                                                  |
+| `REDDIT_MAX_RETRIES`         | No       | `3`            | Retries on HTTP 429 with Retry-After backoff (`0` to disable)                                    |
+| `REDDIT_ARCHIVE_MAX_RETRIES` | No       | `1`            | Retries of a throttled Arctic Shift query (at most `2`, `0` to disable)                          |
 
 Credentials are optional. See [Keyless Mode](#keyless-mode) for what works without them.
 
@@ -273,14 +273,15 @@ If Reddit rejects your credentials at startup, `auto` logs a warning and starts 
 
 ### Web Session Mode (no API app)
 
-If you are signed in to reddit.com in a browser, the server can use that session instead of a registered API app. Set `REDDIT_SESSION_COOKIE` to the `Cookie` request header of any `www.reddit.com` request (it must contain `reddit_session`), or `REDDIT_SESSION_COOKIE_FILE` to a file holding that header. `REDDIT_AUTH_MODE=session` forces this mode; `auto` uses it when no client ID and secret are set.
+**Warning: Reddit can block cookie-authenticated automation, and your account can be banned.** This mode is not an official API app and may conflict with the Reddit Responsible Builder Policy. Use it only if you accept that risk.
 
-How it works: the server exchanges the cookie for a ~24-hour OAuth bearer at `accounts.reddit.com/api/access_token`, sends it to `oauth.reddit.com`, refreshes it before it expires, and falls back to `www.reddit.com` and `old.reddit.com` with the cookie when Reddit answers a 403 block page. Search uses Reddit's Android-app bearer because `oauth.reddit.com` refuses the web client's token for search. The default User-Agent in this mode is a browser User-Agent.
+If you are signed in to reddit.com in a browser, the server can use that session instead of a registered API app. The mode is strictly opt-in: set `REDDIT_AUTH_MODE=session` and `REDDIT_SESSION_COOKIE` to the `Cookie` request header of any `www.reddit.com` request (it must contain `reddit_session`), or `REDDIT_SESSION_COOKIE_FILE` to a file holding that header. `auto` ignores the cookie.
+
+How it works: the server exchanges the cookie for a ~24-hour OAuth bearer at `accounts.reddit.com/api/access_token`, sends it to `oauth.reddit.com`, and refreshes it before it expires. Search uses Reddit's Android-app bearer because `oauth.reddit.com` refuses the web client's token for search. The default User-Agent in this mode is a browser User-Agent. In session mode the account is always resolved from `/api/v1/me`, so `REDDIT_USERNAME` is ignored and `get_my_overview` / `get_my_saved` read the cookie's account. A 403 from Reddit is returned as an error (it can mean a private subreddit, not only a block page).
 
 Caveats:
 
 - The cookie is a real credential. Keep it out of shell history, screenshots and commits; anyone holding it can act as the account.
-- Reddit can block cookie-authenticated automation, and account bans are possible. This mode is not an official API app; use it only if you accept that risk.
 - `reddit_session` lasts about six months. If the browser signs out or the cookie expires, requests fail until you copy a fresh header.
 - Writes work through the same bearer, so `REDDIT_SAFE_MODE` still applies. The rate limit is the usual 60-100 requests per minute.
 

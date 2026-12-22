@@ -296,7 +296,11 @@ async function setupRedditClient() {
 
   // For auto/anonymous, credentials are optional
   const hasCredentials = Boolean(clientId && clientSecret)
-  const usesSession = authMode === "session" || (authMode === "auto" && !hasCredentials && sessionCookie.isSome())
+  // Strict opt-in: the cookie is used only when session mode is requested explicitly.
+  const usesSession = authMode === "session"
+  if (!usesSession && sessionCookie.isSome()) {
+    console.error("[Setup] REDDIT_SESSION_COOKIE is ignored unless REDDIT_AUTH_MODE=session")
+  }
 
   // Build user-agent (auto-format with username if available)
   const userAgent = buildUserAgent(customUserAgent, username, usesSession)
@@ -361,13 +365,10 @@ async function setupRedditClient() {
     if (isConnected) {
       console.error("[Setup] ✓ Web session connection successful")
       console.error("[Setup] Using the Reddit API with a session bearer (60-100 req/min)")
-    } else if (authMode === "session") {
+    } else {
       console.error("[Error] ✗ Failed to authenticate with the session cookie")
       console.error("[Error] Check REDDIT_SESSION_COOKIE; the cookie may be signed out or expired")
       process.exit(1)
-    } else {
-      console.error("[Warning] ✗ Could not authenticate with the session cookie; starting anyway")
-      console.error("[Warning] Tool calls retry authentication and report the error")
     }
   } else if (authMode === "anonymous" || !hasCredentials) {
     console.error("[Setup] Keyless mode — no OAuth credentials detected.")
