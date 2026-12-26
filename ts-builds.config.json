@@ -1,4 +1,10 @@
 {
   "srcDir": "./src",
+  "lint": {
+    "tool": "oxlint"
+  },
+  "format": {
+    "tool": "oxfmt"
+  },
   "validateChain": ["format", "lint", "typecheck", "test", "build"]
 }

@@ -44,7 +44,6 @@
     "serve:dev": "tsx watch src/index.ts",
     "build:mcpb": "./scripts/build-mcpb.sh"
   },
-  "prettier": "ts-builds/prettier",
   "keywords": [
     "mcp",
     "reddit",
@@ -77,13 +76,18 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@typescript/native": "npm:typescript@7.1.2",
     "ajv-cli": "^5.0.0",
     "cross-env": "^10.1.0",
     "msw": "^3.0.11",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
     "rimraf": "^6.1.5",
-    "ts-builds": "^5.0.0",
+    "ts-builds": "^5.1.1",
     "tsdown": "^0.23.10",
-    "tsx": "^4.23.16"
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3"
   },
   "packageManager": "pnpm@12.15.0+sha512.b3951d6d6ff4a9f13dc7cf56cd28d2b8eb37dbcc9c68e52e1e1191873ea9f82a017287ab50baadc5ccc494f036c67c0e47eb13608c2fa36f47711b61ea128e61"
 }
