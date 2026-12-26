@@ -374,11 +374,11 @@ A request with no token gets 401, and a wrong token gets 403.
 
 ### Browsers, Hosts and Running Without a Token
 
-| Variable                     | Default | Description                                                                                       |
-| ---------------------------- | ------- | ------------------------------------------------------------------------------------------------- |
-| `HTTP_ALLOWED_ORIGINS`       | None    | Web origins whose pages may call the server, comma-separated, such as `http://localhost:6274`     |
-| `HTTP_ALLOWED_HOSTS`         | Any     | Host names the server answers to, comma-separated. `localhost` always works                       |
-| `HTTP_ALLOW_UNAUTHENTICATED` | `false` | `true` turns the token off. Anyone who can reach the port can then use every tool, even to delete |
+| Variable                     | Default | Description                                                                                                                                          |
+| ---------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HTTP_ALLOWED_ORIGINS`       | None    | Web origins whose pages may call the server, comma-separated, such as `http://localhost:6274`                                                        |
+| `HTTP_ALLOWED_HOSTS`         | Any     | Host names the server answers to, comma-separated, without `https://`. `localhost` always works. With the token off, the default is `localhost` only |
+| `HTTP_ALLOW_UNAUTHENTICATED` | `false` | `true` turns the token off. Anyone who can reach the port can then use every tool, even to delete                                                    |
 
 With the token off, the server answers only to `localhost` and the names in `HTTP_ALLOWED_HOSTS`, and refuses pages from origins you haven't listed. That stops websites, not other machines: a client on your network can send any host name. Keep the port on `127.0.0.1`.
 

@@ -70,14 +70,22 @@ describe("HTTP access with HTTP_ALLOW_UNAUTHENTICATED=true", () => {
     expect(status(env, { host: "localhost:3000", origin: "http://localhost:6275" })).toBe(403)
   })
 
-  it("keeps /health/detail closed", () => {
-    expect(status(open, { host: "localhost:3000" }, "/health/detail")).toBe(401)
+  it.each(["/health/detail", "/%68ealth/detail", "/health%2Fdetail", "/mcp/", "/%6dcp"])("keeps %s closed", (path) => {
+    expect(status(open, { host: "localhost:3000" }, path)).toBe(401)
   })
 })
 
-describe("HTTP_ALLOWED_ORIGINS", () => {
+describe("allow-list entries that can't be read", () => {
+  it("reports a host given as a URL instead of allowing it", () => {
+    const access = readHttpAccess({ HTTP_ALLOWED_HOSTS: "https://mcp.example.com, nas.lan" }, generate)
+    expect(access.allowedHosts).toEqual(["nas.lan"])
+    expect(access.ignored).toEqual(["HTTP_ALLOWED_HOSTS: https://mcp.example.com"])
+  })
+
   it("drops wildcards and entries that aren't origins", () => {
     const env = { HTTP_ALLOWED_ORIGINS: "*, null, example.com, https://app.example.com/path" }
-    expect(readHttpAccess(env, generate).allowedOrigins).toEqual(["https://app.example.com"])
+    const access = readHttpAccess(env, generate)
+    expect(access.allowedOrigins).toEqual(["https://app.example.com"])
+    expect(access.ignored).toHaveLength(3)
   })
 })

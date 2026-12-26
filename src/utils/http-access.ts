@@ -9,14 +9,23 @@ export type HttpAccess = {
   readonly token: Option<string>
   readonly allowedHosts: ReadonlyArray<string>
   readonly allowedOrigins: ReadonlyArray<string>
+  /** List entries that could not be read, as `NAME: entry`, so startup can warn about them. */
+  readonly ignored: ReadonlyArray<string>
 }
+
+export const MCP_ENDPOINT = "/mcp"
 
 const LOOPBACK_HOSTS: ReadonlyArray<string> = ["localhost", "127.0.0.1", "[::1]"]
 
 /** Hostname of a `Host` header or an allow-list entry: lower case, no port, IPv6 in brackets. */
 function hostname(host: string): Option<string> {
   const url = `http://${host}`
-  return URL.canParse(url) ? Option(new URL(url).hostname) : Option.none()
+  return !host.includes("/") && URL.canParse(url) ? Option(new URL(url).hostname) : Option.none()
+}
+
+/** Whole origin, compared exactly. "*" and anything else that isn't an origin gives none. */
+function webOrigin(value: string): Option<string> {
+  return URL.canParse(value) ? Option(new URL(value).origin).filter((origin) => origin !== "null") : Option.none()
 }
 
 function readList(name: string, env: NodeJS.ProcessEnv): ReadonlyArray<string> {
@@ -35,18 +44,16 @@ function readList(name: string, env: NodeJS.ProcessEnv): ReadonlyArray<string> {
  */
 export function readHttpAccess(env: NodeJS.ProcessEnv, generateToken: () => string): HttpAccess {
   const open = readEnv("HTTP_ALLOW_UNAUTHENTICATED", env).getOrElse(() => "false") === "true"
+  const hosts = readList("HTTP_ALLOWED_HOSTS", env)
+  const origins = readList("HTTP_ALLOWED_ORIGINS", env)
   return {
     token: open ? Option.none() : Option(readEnv("OAUTH_TOKEN", env).getOrElse(generateToken)),
-    allowedHosts: readList("HTTP_ALLOWED_HOSTS", env).flatMap((host) =>
-      hostname(host).fold<ReadonlyArray<string>>(
-        () => [],
-        (name) => [name],
-      ),
-    ),
-    // Whole origins, compared exactly. "*" and anything else that isn't an origin is dropped.
-    allowedOrigins: readList("HTTP_ALLOWED_ORIGINS", env).flatMap((origin) =>
-      URL.canParse(origin) && new URL(origin).origin !== "null" ? [new URL(origin).origin] : [],
-    ),
+    allowedHosts: hosts.flatMap((host) => hostname(host).toArray()),
+    allowedOrigins: origins.flatMap((origin) => webOrigin(origin).toArray()),
+    ignored: [
+      ...hosts.filter((host) => hostname(host).isNone()).map((host) => `HTTP_ALLOWED_HOSTS: ${host}`),
+      ...origins.filter((origin) => webOrigin(origin).isNone()).map((origin) => `HTTP_ALLOWED_ORIGINS: ${origin}`),
+    ],
   }
 }
 
@@ -84,11 +91,12 @@ export function refuseRequest(request: Request, access: HttpAccess): Option<Resp
     return Option(new Response(null, { status: 403 }))
   }
   return access.token.fold<Option<Response>>(
-    // Without a token, /health/detail stays closed, as it was before 2.3.0.
+    // Without a token, only the MCP endpoint opens. Name it, rather than the closed paths: the router decodes
+    // a path before matching, so /%68ealth/detail reaches /health/detail.
     () =>
-      new URL(request.url).pathname.startsWith("/health")
-        ? Option(new Response(null, { status: 401 }))
-        : Option.none<Response>(),
+      new URL(request.url).pathname === MCP_ENDPOINT
+        ? Option.none<Response>()
+        : Option(new Response(null, { status: 401 })),
     (token) => checkToken(request, token),
   )
 }

@@ -26,7 +26,7 @@ import {
   formatUserInfo,
   truncateText,
 } from "./utils/formatters"
-import { readHttpAccess, refuseRequest } from "./utils/http-access"
+import { MCP_ENDPOINT, readHttpAccess, refuseRequest } from "./utils/http-access"
 
 // Load environment variables
 dotenv.config({ quiet: true })
@@ -372,6 +372,7 @@ function authenticateHttp(request: Request | undefined): Promise<Record<string, 
 }
 
 function logHttpAccess(host: string): void {
+  httpAccess.ignored.forEach((entry) => console.error(`[Auth] ⚠ Ignored an entry that could not be read. ${entry}`))
   if (httpAccess.token.isNone()) {
     console.error("[Auth] ⚠ HTTP_ALLOW_UNAUTHENTICATED=true: no token is required.")
     console.error("[Auth] ⚠ Anyone who can reach this port can use every tool, including posting and deleting.")
@@ -1698,7 +1699,7 @@ async function main() {
       httpStream: {
         port,
         host,
-        endpoint: "/mcp",
+        endpoint: MCP_ENDPOINT,
         // Browser clients work only from the origins in HTTP_ALLOWED_ORIGINS. Never `true`: that allows any site.
         cors: httpAccess.allowedOrigins.length > 0 ? { origin: [...httpAccess.allowedOrigins] } : false,
       },
