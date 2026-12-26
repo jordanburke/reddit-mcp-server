@@ -70,8 +70,8 @@
   "homepage": "https://github.com/jordanburke/reddit-mcp-server#readme",
   "dependencies": {
     "dotenv": "^18.0.10",
-    "functype": "^2.6.0",
-    "somamcp": "^2.19.0",
+    "functype": "^2.6.1",
+    "somamcp": "^2.21.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -79,13 +79,10 @@
     "@typescript/native": "npm:typescript@7.1.2",
     "ajv-cli": "^5.0.0",
     "cross-env": "^10.1.0",
-    "msw": "^3.0.11",
-    "oxfmt": "0.84.0",
-    "oxlint": "1.99.0",
-    "oxlint-tsgolint": "7.1.2000",
-    "rimraf": "^6.1.5",
-    "ts-builds": "^5.1.1",
-    "tsdown": "^0.23.10",
+    "msw": "^3.0.13",
+    "rimraf": "^6.1.6",
+    "ts-builds": "^5.3.1",
+    "tsdown": "^0.23.12",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3"
   },

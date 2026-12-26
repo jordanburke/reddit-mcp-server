@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file.
 - Browser clients work only from origins listed in `HTTP_ALLOWED_ORIGINS`. The server used to allow every origin
 - With the token off, requests must use `localhost` or a name in `HTTP_ALLOWED_HOSTS`. With a token, that list is optional
 - The Docker examples publish the port on `127.0.0.1` only. Use `3000:3000` to let other machines connect
+- somamcp 2.21.0 and functype 2.6.1. stdio and HTTP responses are unchanged by the update
 
 ### Fixed
 

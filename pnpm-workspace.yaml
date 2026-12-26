@@ -10,8 +10,6 @@ minimumReleaseAgeExclude:
   - "*functype*"
 
 publicHoistPattern:
-  - "*eslint*"
-  - "*prettier*"
   - "*vitest*"
   - "typescript"
   - "*rimraf*"
