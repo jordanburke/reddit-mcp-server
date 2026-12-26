@@ -76,6 +76,34 @@ function listingCursor(data: { readonly [key: string]: unknown }): Pick<Page<unk
   return { ...after, ...before }
 }
 
+// Web-session mode: a signed-in browser cookie is exchanged for OAuth bearers at accounts.reddit.com.
+// These are Reddit's own public client IDs for its Android app and website; the request authenticates
+// with the session cookie, not a client secret. Search only accepts the Android app's bearer.
+const SESSION_TOKEN_URL = "https://accounts.reddit.com/api/access_token"
+const SESSION_WEB_CLIENT_ID = "0R-WAMhuoo-MyQ"
+const SESSION_ANDROID_CLIENT_ID = "ohXpoqrZYub1kg"
+// Refresh a minute before the bearer's own expiry so a request cannot race it.
+const SESSION_TOKEN_MARGIN_MS = 60_000
+const SESSION_TOKEN_FALLBACK_TTL_MS = 24 * 60 * 60 * 1000
+
+type SessionTokenKind = "web" | "android"
+
+function jwtClaims(token: string): Option<{ readonly exp?: number; readonly sub?: string }> {
+  const payload = token.split(".").at(1)
+  if (payload === undefined) return Option.none()
+  return Try(() => {
+    const normalized = payload.replace(/-/g, "+").replace(/_/g, "/")
+    const padded = normalized.padEnd(normalized.length + ((4 - (normalized.length % 4)) % 4), "=")
+    return JSON.parse(Buffer.from(padded, "base64").toString("utf8")) as unknown
+  })
+    .toOption()
+    .flatMap((parsed) =>
+      typeof parsed === "object" && parsed !== null
+        ? Option(parsed as { readonly exp?: number; readonly sub?: string })
+        : Option.none(),
+    )
+}
+
 // The archive returns newest-first only; say so when the caller asked for another order.
 function withIgnoredSortNotice<T>(page: Page<T>, sort?: string): Page<T> {
   if (sort === undefined || sort === "new") return page
@@ -91,6 +119,9 @@ export class RedditClient {
   private readonly baseUrl: string
   private readonly authMode: RedditAuthMode
   private readonly hasCredentials: boolean
+  private readonly sessionCookie?: string
+  // Web-session auth: requests carry a bearer minted from the cookie, not an API app token.
+  readonly isSession: boolean
   private readonly safeMode: SafeModeConfig
   private readonly botDisclosure: BotDisclosureConfig
   private readonly cache?: ResponseCache
@@ -107,6 +138,16 @@ export class RedditClient {
 
   private authenticated: boolean = false
 
+  private sessionToken?: string
+
+  private sessionTokenExpiry: number = 0
+
+  private androidToken?: string
+
+  private androidTokenExpiry: number = 0
+
+  private resolvedUsername?: string
+
   private lastWriteTime: number = 0
 
   private recentContentRecords: ReadonlyArray<ContentRecord> = []
@@ -119,6 +160,9 @@ export class RedditClient {
     this.password = config.password
     this.authMode = config.authMode ?? "auto"
     this.hasCredentials = Boolean(this.clientId && this.clientSecret)
+    this.sessionCookie = config.sessionCookie
+    // Strict opt-in: auto ignores the cookie, so only an explicit session mode uses the browser session.
+    this.isSession = this.authMode === "session"
     this.baseUrl = this.determineBaseUrl()
 
     this.safeMode = config.safeMode ?? {
@@ -147,6 +191,8 @@ export class RedditClient {
         return "https://oauth.reddit.com"
       case "anonymous":
         return "https://www.reddit.com"
+      case "session":
+        return "https://oauth.reddit.com"
       case "auto":
         return this.hasCredentials ? "https://oauth.reddit.com" : "https://www.reddit.com"
     }
@@ -167,11 +213,17 @@ export class RedditClient {
         }
       }
 
-      const requiresAuth = this.authMode === "authenticated" || (this.authMode === "auto" && this.hasCredentials)
+      const requiresAuth =
+        this.authMode === "authenticated" || this.isSession || (this.authMode === "auto" && this.hasCredentials)
 
-      if (requiresAuth && (Date.now() >= this.tokenExpiry || !this.authenticated)) {
-        const authResult = await this.authenticate()
-        authResult.orThrow((e) => e)
+      if (requiresAuth) {
+        if (this.isSession) {
+          // Mints (or reuses) the bearer for this route; search needs the Android app's token.
+          await this.ensureSessionToken(this.sessionTokenKind(path))
+        } else if (Date.now() >= this.tokenExpiry || !this.authenticated) {
+          const authResult = await this.authenticate()
+          authResult.orThrow((e) => e)
+        }
       }
 
       const headers: Record<string, string> = {
@@ -180,17 +232,21 @@ export class RedditClient {
         ...(options.headers as Record<string, string> | undefined),
       }
 
-      if (requiresAuth && this.accessToken !== undefined) {
+      if (this.isSession) {
+        headers["Authorization"] = `Bearer ${await this.ensureSessionToken(this.sessionTokenKind(path))}`
+      } else if (requiresAuth && this.accessToken !== undefined) {
         headers["Authorization"] = `Bearer ${this.accessToken}`
       }
 
-      const first = await this.fetchWithRetry(url, options, headers, path, 0)
-
       // 401 once-off re-auth, then retry the request (which itself honors 429 backoff).
-      const response =
-        first.status === 401 && this.authenticated
-          ? await this.fetchWithRetry(url, options, { ...headers, Authorization: await this.reauthorize() }, path, 0)
-          : first
+      const sendWithReauth = async (targetUrl: string, targetHeaders: Record<string, string>): Promise<Response> => {
+        const initial = await this.fetchWithRetry(targetUrl, options, targetHeaders, path, 0)
+        if (initial.status !== 401 || !(this.authenticated || this.isSession)) return initial
+        const authorization = await this.reauthorize(path)
+        return this.fetchWithRetry(targetUrl, options, { ...targetHeaders, Authorization: authorization }, path, 0)
+      }
+
+      const response = await sendWithReauth(url, headers)
 
       // Cache successful read responses and return a fresh, readable Response.
       // (A fetch Response body can only be consumed once, so we re-wrap the text.)
@@ -210,6 +266,14 @@ export class RedditClient {
     if (this.authMode === "anonymous") {
       this.authenticated = false
       return Right(undefined as void)
+    }
+
+    if (this.isSession) {
+      const attempt = await Try.async(async (): Promise<void> => {
+        await this.ensureSessionToken("web")
+        this.authenticated = true
+      })
+      return attempt.toEither((error) => error)
     }
 
     if (this.authMode === "authenticated" && !this.hasCredentials) {
@@ -278,9 +342,11 @@ export class RedditClient {
     if (this.keyless) {
       throw new NotAuthenticatedError(
         "Write operations require OAuth credentials (REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET) " +
-          "in addition to REDDIT_USERNAME and REDDIT_PASSWORD.",
+          "in addition to REDDIT_USERNAME and REDDIT_PASSWORD, or a web session (REDDIT_SESSION_COOKIE).",
       )
     }
+    // A web session already identifies the account, so no username/password is needed.
+    if (this.isSession) return
     if (this.username === undefined || this.password === undefined) {
       throw new NotAuthenticatedError("Write operations require REDDIT_USERNAME and REDDIT_PASSWORD")
     }
@@ -338,10 +404,79 @@ export class RedditClient {
   }
 
   // Re-authenticate and return a fresh Bearer header value (throws via orThrow on failure).
-  private async reauthorize(): Promise<string> {
+  private async reauthorize(path: string): Promise<string> {
+    if (this.isSession) {
+      const kind = this.sessionTokenKind(path)
+      this.sessionToken = undefined
+      this.sessionTokenExpiry = 0
+      if (kind === "android") {
+        this.androidToken = undefined
+        this.androidTokenExpiry = 0
+      }
+      return `Bearer ${await this.ensureSessionToken(kind)}`
+    }
     const result = await this.authenticate()
     result.orThrow((e) => e)
     return `Bearer ${this.accessToken}`
+  }
+
+  // Search is the one route oauth.reddit.com refuses the web client's bearer for; the Android app's works.
+  private sessionTokenKind(path: string): SessionTokenKind {
+    return path.includes("/search") ? "android" : "web"
+  }
+
+  private async ensureSessionToken(kind: SessionTokenKind): Promise<string> {
+    const now = Date.now()
+    const cached = kind === "android" ? this.androidToken : this.sessionToken
+    const expiry = kind === "android" ? this.androidTokenExpiry : this.sessionTokenExpiry
+    if (cached !== undefined && now < expiry) return cached
+
+    if (this.sessionCookie === undefined || this.sessionCookie.trim() === "") {
+      throw new Error("Web session mode requires REDDIT_SESSION_COOKIE")
+    }
+
+    const clientId = kind === "android" ? SESSION_ANDROID_CLIENT_ID : SESSION_WEB_CLIENT_ID
+    const response = await fetch(SESSION_TOKEN_URL, {
+      method: "POST",
+      headers: {
+        "User-Agent": this.userAgent,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        Cookie: this.sessionCookie,
+        Authorization: `Basic ${Buffer.from(`${clientId}:`).toString("base64")}`,
+      },
+      body: JSON.stringify({ scopes: ["*"] }),
+    })
+
+    if (!response.ok) {
+      const statusText = response.statusText !== "" ? response.statusText : "Unknown Error"
+      throw new Error(`Session authentication failed: ${response.status} ${statusText}`)
+    }
+
+    const data = (await response.json()) as { access_token?: string }
+    const token = data.access_token
+    if (token === undefined || token === "") {
+      throw new Error("Session authentication failed: no access token returned")
+    }
+
+    // A signed-out cookie still gets HTTP 200, with an anonymous "loid..." token; it cannot act as the account.
+    const claims = jwtClaims(token).orUndefined()
+    if (claims?.sub?.startsWith("loid") === true) {
+      throw new Error("Session authentication failed: the session cookie is signed out")
+    }
+
+    const expiresAt =
+      typeof claims?.exp === "number"
+        ? claims.exp * 1000 - SESSION_TOKEN_MARGIN_MS
+        : now + SESSION_TOKEN_FALLBACK_TTL_MS - SESSION_TOKEN_MARGIN_MS
+    if (kind === "android") {
+      this.androidToken = token
+      this.androidTokenExpiry = expiresAt
+    } else {
+      this.sessionToken = token
+      this.sessionTokenExpiry = expiresAt
+    }
+    return token
   }
 
   // Fetch with transparent retry on HTTP 429. Honors Retry-After / x-ratelimit-reset, else
@@ -411,8 +546,8 @@ export class RedditClient {
   private requiresOAuthError(tool: string): Either<RedditError, never> {
     return Left(
       new NotAuthenticatedError(
-        `${tool} requires OAuth credentials (REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET). ` +
-          "Keyless mode (the Arctic Shift archive) cannot provide it.",
+        `${tool} requires OAuth credentials (REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET) or a web session ` +
+          "(REDDIT_SESSION_COOKIE). Keyless mode (the Arctic Shift archive) cannot provide it.",
       ),
     )
   }
@@ -507,8 +642,9 @@ export class RedditClient {
     options: { readonly limit?: number; readonly after?: string } = {},
   ): Promise<Either<RedditError, UserContent>> {
     if (this.keyless) return this.requiresOAuthError("get_my_overview")
-    if (this.username === undefined) {
-      return Left(new NotAuthenticatedError("Fetching your overview requires REDDIT_USERNAME"))
+    const username = (await this.resolveUsername()).orUndefined()
+    if (username === undefined) {
+      return Left(new NotAuthenticatedError("Fetching your overview requires REDDIT_USERNAME or a web session"))
     }
     const { limit = 25, after } = options
     const params = new URLSearchParams({ limit: limit.toString() })
@@ -516,7 +652,7 @@ export class RedditClient {
       params.set("after", after)
     }
     return this.getUserContent(
-      `/user/${encodeURIComponent(this.username)}/overview.json?${params}`,
+      `/user/${encodeURIComponent(username)}/overview.json?${params}`,
       "Failed to get your overview",
     )
   }
@@ -525,8 +661,9 @@ export class RedditClient {
     options: { readonly limit?: number; readonly after?: string } = {},
   ): Promise<Either<RedditError, UserContent>> {
     if (this.keyless) return this.requiresOAuthError("get_my_saved")
-    if (this.username === undefined) {
-      return Left(new NotAuthenticatedError("Fetching saved content requires REDDIT_USERNAME"))
+    const username = (await this.resolveUsername()).orUndefined()
+    if (username === undefined) {
+      return Left(new NotAuthenticatedError("Fetching saved content requires REDDIT_USERNAME or a web session"))
     }
     const { limit = 25, after } = options
     const params = new URLSearchParams({ limit: limit.toString() })
@@ -534,16 +671,31 @@ export class RedditClient {
       params.set("after", after)
     }
     return this.getUserContent(
-      `/user/${encodeURIComponent(this.username)}/saved.json?${params}`,
+      `/user/${encodeURIComponent(username)}/saved.json?${params}`,
       "Failed to get saved content",
     )
   }
 
-  // The authenticated user's own account (requires user credentials — /api/v1/me needs identity).
+  // The signed-in account's username: /api/v1/me for a web session (the cookie's account, never
+  // REDDIT_USERNAME), or the configured one for username/password credentials.
+  private async resolveUsername(): Promise<Option<string>> {
+    if (!this.isSession) return this.username !== undefined ? Option(this.username) : Option.none()
+    if (this.resolvedUsername !== undefined) return Option(this.resolvedUsername)
+    const response = (await this.makeRequest("/api/v1/me")).fold(
+      () => undefined,
+      (value) => value,
+    )
+    if (!response?.ok) return Option.none()
+    const data = (await response.json()) as RedditApiMeResponse
+    this.resolvedUsername = data.name
+    return Option(data.name)
+  }
+
+  // The authenticated user's own account (requires user credentials or a web session).
   async getMe(): Promise<Either<RedditError, RedditUser>> {
     if (this.keyless) return this.requiresOAuthError("get_me")
-    if (this.username === undefined) {
-      return Left(new NotAuthenticatedError("Fetching your account requires REDDIT_USERNAME"))
+    if (this.username === undefined && !this.isSession) {
+      return Left(new NotAuthenticatedError("Fetching your account requires REDDIT_USERNAME or a web session"))
     }
     const context = "Failed to get authenticated user info"
     const attempt = await Try.async(async (): Promise<RedditUser> => {
@@ -879,7 +1031,7 @@ export class RedditClient {
 
       if (json.json.data?.things !== undefined && json.json.data.things.length > 0) {
         const commentData = json.json.data.things[0].data
-        const author = this.username ?? "[unknown]"
+        const author = (await this.resolveUsername()).orUndefined() ?? "[unknown]"
         return {
           id: commentData.id,
           author,

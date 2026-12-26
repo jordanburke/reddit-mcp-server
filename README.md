@@ -100,31 +100,31 @@ Leave out the two variables to run keyless.
 
 ### Read-only Tools
 
-| Tool                      | Description                                                                 |
-| ------------------------- | --------------------------------------------------------------------------- |
-| `get_reddit_post`         | Get a specific Reddit post with engagement analysis                         |
-| `get_top_posts`           | Get top posts from a subreddit or home feed                                 |
-| `browse_subreddit`        | Browse a subreddit/home feed by sort (hot, new, top, rising, controversial) |
-| `get_post_comments`       | Get comments from a specific post with threading                            |
-| `get_more_comments`       | Expand collapsed comments in a thread (up to 100 ids per call with OAuth)   |
-| `get_user_info`           | Get detailed information about a Reddit user                                |
-| `get_user_posts`          | Get posts submitted by a specific user                                      |
-| `get_user_comments`       | Get comments made by a specific user                                        |
-| `get_subreddit_info`      | Get subreddit details and statistics                                        |
-| `get_subreddit_rules`     | Get a subreddit's posting rules                                             |
-| `search_reddit`           | Search for posts, subreddits, or users                                      |
-| `get_trending_subreddits` | Get currently trending subreddits (needs OAuth)                             |
-| `get_post_flairs`         | List a subreddit's available post flairs (needs OAuth)                      |
-| `get_me`                  | Get your own account info (needs OAuth and user credentials)                |
-| `get_my_overview`         | Get your own recent posts and comments (needs OAuth and user credentials)   |
-| `get_my_saved`            | Get your saved posts and comments (needs OAuth and user credentials)        |
-| `test_reddit_mcp_server`  | Check server status and configuration                                       |
+| Tool                      | Description                                                                                 |
+| ------------------------- | ------------------------------------------------------------------------------------------- |
+| `get_reddit_post`         | Get a specific Reddit post with engagement analysis                                         |
+| `get_top_posts`           | Get top posts from a subreddit or home feed                                                 |
+| `browse_subreddit`        | Browse a subreddit/home feed by sort (hot, new, top, rising, controversial)                 |
+| `get_post_comments`       | Get comments from a specific post with threading                                            |
+| `get_more_comments`       | Expand collapsed comments in a thread (up to 100 ids per call with OAuth)                   |
+| `get_user_info`           | Get detailed information about a Reddit user                                                |
+| `get_user_posts`          | Get posts submitted by a specific user                                                      |
+| `get_user_comments`       | Get comments made by a specific user                                                        |
+| `get_subreddit_info`      | Get subreddit details and statistics                                                        |
+| `get_subreddit_rules`     | Get a subreddit's posting rules                                                             |
+| `search_reddit`           | Search for posts, subreddits, or users                                                      |
+| `get_trending_subreddits` | Get currently trending subreddits (needs OAuth)                                             |
+| `get_post_flairs`         | List a subreddit's available post flairs (needs OAuth)                                      |
+| `get_me`                  | Get your own account info (needs OAuth and user credentials, or a web session)              |
+| `get_my_overview`         | Get your own recent posts and comments (needs OAuth and user credentials, or a web session) |
+| `get_my_saved`            | Get your saved posts and comments (needs OAuth and user credentials, or a web session)      |
+| `test_reddit_mcp_server`  | Check server status and configuration                                                       |
 
 Most read tools also work without credentials. See [Keyless Mode](#keyless-mode) for each tool's limits.
 
 ### Write Tools (Require User Credentials)
 
-Write tools need Reddit's API, so they need OAuth credentials plus `REDDIT_USERNAME` and `REDDIT_PASSWORD`. Reddit closes its public API in March 2027 ([details](#reddit-is-closing-its-public-api)).
+Write tools need Reddit's API, so they need OAuth credentials plus `REDDIT_USERNAME` and `REDDIT_PASSWORD`, or a [web session](#web-session-mode-no-api-app) (`REDDIT_SESSION_COOKIE`), which already identifies the account. Reddit closes its public API in March 2027 ([details](#reddit-is-closing-its-public-api)).
 
 | Tool             | Description                                    |
 | ---------------- | ---------------------------------------------- |
@@ -141,21 +141,23 @@ Write tools need Reddit's API, so they need OAuth credentials plus `REDDIT_USERN
 
 ### Environment Variables
 
-| Variable                     | Required | Default        | Description                                                             |
-| ---------------------------- | -------- | -------------- | ----------------------------------------------------------------------- |
-| `REDDIT_CLIENT_ID`           | No       | -              | Reddit app client ID (omit for keyless mode)                            |
-| `REDDIT_CLIENT_SECRET`       | No       | -              | Reddit app client secret                                                |
-| `REDDIT_USERNAME`            | No       | -              | Reddit username (for write operations)                                  |
-| `REDDIT_PASSWORD`            | No       | -              | Reddit password (for write operations)                                  |
-| `REDDIT_USER_AGENT`          | No       | Auto-generated | Custom User-Agent string                                                |
-| `REDDIT_AUTH_MODE`           | No       | `auto`         | Authentication mode: `auto`, `authenticated` (`anonymous` deprecated)   |
-| `REDDIT_SAFE_MODE`           | No       | `standard`     | Write safeguards: `off`, `standard`, `strict`                           |
-| `REDDIT_BOT_DISCLOSURE`      | No       | `off`          | Bot disclosure footer: `auto`, `off`                                    |
-| `REDDIT_BOT_FOOTER`          | No       | Built-in       | Custom bot footer text (when disclosure is `auto`)                      |
-| `REDDIT_CACHE`               | No       | `on`           | In-memory caching of read requests: `on`, `off`                         |
-| `REDDIT_CACHE_MAX_MB`        | No       | `50`           | Cache size cap in MB (LRU eviction beyond this)                         |
-| `REDDIT_MAX_RETRIES`         | No       | `3`            | Retries on HTTP 429 with Retry-After backoff (`0` to disable)           |
-| `REDDIT_ARCHIVE_MAX_RETRIES` | No       | `1`            | Retries of a throttled Arctic Shift query (at most `2`, `0` to disable) |
+| Variable                     | Required | Default        | Description                                                                                      |
+| ---------------------------- | -------- | -------------- | ------------------------------------------------------------------------------------------------ |
+| `REDDIT_CLIENT_ID`           | No       | -              | Reddit app client ID (omit for keyless mode)                                                     |
+| `REDDIT_CLIENT_SECRET`       | No       | -              | Reddit app client secret                                                                         |
+| `REDDIT_USERNAME`            | No       | -              | Reddit username (for write operations)                                                           |
+| `REDDIT_PASSWORD`            | No       | -              | Reddit password (for write operations)                                                           |
+| `REDDIT_USER_AGENT`          | No       | Auto-generated | Custom User-Agent string                                                                         |
+| `REDDIT_AUTH_MODE`           | No       | `auto`         | Authentication mode: `auto`, `authenticated`, `session` (`anonymous` deprecated)                 |
+| `REDDIT_SESSION_COOKIE`      | No       | -              | Cookie header from a signed-in reddit.com browser session (only with `REDDIT_AUTH_MODE=session`) |
+| `REDDIT_SESSION_COOKIE_FILE` | No       | -              | File holding that cookie header (alternative to `REDDIT_SESSION_COOKIE`)                         |
+| `REDDIT_SAFE_MODE`           | No       | `standard`     | Write safeguards: `off`, `standard`, `strict`                                                    |
+| `REDDIT_BOT_DISCLOSURE`      | No       | `off`          | Bot disclosure footer: `auto`, `off`                                                             |
+| `REDDIT_BOT_FOOTER`          | No       | Built-in       | Custom bot footer text (when disclosure is `auto`)                                               |
+| `REDDIT_CACHE`               | No       | `on`           | In-memory caching of read requests: `on`, `off`                                                  |
+| `REDDIT_CACHE_MAX_MB`        | No       | `50`           | Cache size cap in MB (LRU eviction beyond this)                                                  |
+| `REDDIT_MAX_RETRIES`         | No       | `3`            | Retries on HTTP 429 with Retry-After backoff (`0` to disable)                                    |
+| `REDDIT_ARCHIVE_MAX_RETRIES` | No       | `1`            | Retries of a throttled Arctic Shift query (at most `2`, `0` to disable)                          |
 
 Credentials are optional. See [Keyless Mode](#keyless-mode) for what works without them.
 
@@ -265,8 +267,33 @@ Reddit closed self-service OAuth app creation in November 2025, and as of 2026-1
 | `authenticated`   | 60-100 req/min | OAuth credentials | All tools                                       | Explicit mode |
 | `auto` (no creds) | Shared, free   | None              | Most read tools ([Keyless Mode](#keyless-mode)) | New users     |
 | `anonymous`       | Shared, free   | None              | Same as `auto` without credentials              | Legacy alias  |
+| `session`         | 60-100 req/min | Browser cookie    | All tools                                       | No API app    |
 
-If Reddit rejects your credentials at startup, `auto` logs a warning and starts anyway, and each tool call reports the error. `authenticated` exits instead.
+If Reddit rejects your credentials at startup, `auto` logs a warning and starts anyway, and each tool call reports the error. `authenticated` and `session` exit instead.
+
+### Web Session Mode (no API app)
+
+**Warning: Reddit can block cookie-authenticated automation, and your account can be banned.** This mode is not an official API app and may conflict with the Reddit Responsible Builder Policy. Use it only if you accept that risk.
+
+If you are signed in to reddit.com in a browser, the server can use that session instead of a registered API app. The mode is strictly opt-in: set `REDDIT_AUTH_MODE=session` and `REDDIT_SESSION_COOKIE` to the `Cookie` request header of any `www.reddit.com` request (it must contain `reddit_session`), or `REDDIT_SESSION_COOKIE_FILE` to a file holding that header. `auto` ignores the cookie.
+
+How it works: the server exchanges the cookie for a ~24-hour OAuth bearer at `accounts.reddit.com/api/access_token`, sends it to `oauth.reddit.com`, and refreshes it before it expires. Search uses Reddit's Android-app bearer because `oauth.reddit.com` refuses the web client's token for search. The default User-Agent in this mode is a browser User-Agent. In session mode the account is always resolved from `/api/v1/me`, so `REDDIT_USERNAME` is ignored and `get_my_overview` / `get_my_saved` read the cookie's account. A 403 from Reddit is returned as an error (it can mean a private subreddit, not only a block page).
+
+Caveats:
+
+- The cookie is a real credential. Keep it out of shell history, screenshots and commits; anyone holding it can act as the account.
+- `reddit_session` lasts about six months. If the browser signs out or the cookie expires, requests fail until you copy a fresh header.
+- Writes work through the same bearer, so `REDDIT_SAFE_MODE` still applies. The rate limit is the usual 60-100 requests per minute.
+
+```json
+{
+  "env": {
+    "REDDIT_AUTH_MODE": "session",
+    "REDDIT_SESSION_COOKIE": "reddit_session=...; token_v2=...",
+    "REDDIT_SAFE_MODE": "standard"
+  }
+}
+```
 
 ### Keyless Mode
 
@@ -285,7 +312,7 @@ Without OAuth credentials, reads come from the [Arctic Shift](https://github.com
 
 **Archive caveats:** scores and comment counts lag, and are often 0 or 1 on recent posts. Keyword search on large subreddits is slow, and the archive throttles it. The server waits up to 10 seconds and retries once. Set `REDDIT_ARCHIVE_MAX_RETRIES=2` for a second retry, or `0` for none. If the last try fails, the error says when to try again. Every archive result ends with a note naming the source.
 
-**Still needs OAuth:** `get_trending_subreddits`, `get_post_flairs`, `get_me`, `get_my_overview`, `get_my_saved`, `search_reddit` with `type=user`, and all write tools.
+**Still needs OAuth:** `get_trending_subreddits`, `get_post_flairs`, `get_me`, `get_my_overview`, `get_my_saved`, `search_reddit` with `type=user`, and all write tools. A [web session](#web-session-mode-no-api-app) also provides these.
 
 ### Read-Only Access (OAuth)
 
