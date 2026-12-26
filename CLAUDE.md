@@ -51,8 +51,8 @@ The server supports two transport modes:
    - Access via: `http://localhost:3000/mcp`. Binds `127.0.0.1` unless `HOST` is set
    - Streamable HTTP only: somamcp has no legacy SSE endpoint, so `/sse` (served under FastMCP until 1.7.x) returns 404
    - Stateless: no `Mcp-Session-Id`; `GET`/`DELETE /mcp` answer 405. Bodies over 4 MiB get 413
-   - `cors: true` (any origin, as under FastMCP) and `streamKeepalive` (SSE keepalive frames, so idle-timeout proxies don't cut a tool call waiting out 429 retries)
-   - `/health` returns JSON and needs no token; `/health/detail` takes the bearer token when `OAUTH_ENABLED=true`. `/info` and `/dashboard` are turned off; `/ready` no longer exists
+   - CORS only for the origins in `HTTP_ALLOWED_ORIGINS` (none by default; never `cors: true`, which lets any website call the tools), and `streamKeepalive` (SSE keepalive frames, so idle-timeout proxies don't cut a tool call waiting out 429 retries)
+   - `/health` returns JSON and needs no token; `/health/detail` takes the bearer token. `/info` and `/dashboard` are turned off; `/ready` no longer exists
 
 2. **Stdio Mode (default)**: For CLI and npx usage
    - Used whenever `TRANSPORT_TYPE` is unset, including `npx reddit-mcp-server` and `node dist/index.js`
@@ -115,7 +115,7 @@ pnpm lint:fix
 3. **Server and Tools** (`src/index.ts`): There is no `src/tools/` directory — every MCP tool is registered here with `server.addTool`:
    - The server is `createServer` from `somamcp/node` (port + stdio), with `enableIntrospection: false` so the tool list stays Reddit's 25 tools (`test_reddit_mcp_server` covers health)
    - Tools never throw: a failure returns `toolError(text)`, a `ContentResult` with `isError: true`. somamcp would turn a thrown error into an auto-classified JSON report whose keyword-matched suggestions mislead (a missing `subreddit` reads as "internal error"). `fold` needs `fold<string | ContentResult>(…)`, because it takes its type from the first branch
-   - `authenticateBearer` is attached only for HTTP with `OAUTH_ENABLED=true`; on stdio somamcp calls `authenticate` once with no request, which would always fail
+   - `authenticateHttp` is attached only for HTTP and applies `refuseRequest` (`src/utils/http-access.ts`); on stdio somamcp calls `authenticate` once with no request, which would always fail
    - Shared render helpers: `formatPostSummary`, `formatUserContent`, `nextPageHint`, `sourceDisclaimer` (pages), `archiveDisclaimer` (single-item keyless tools)
    - Client setup (`setupRedditClient`) and transport startup (stdio or httpStream)
    - `src/bin.ts` is the npx/CLI entry point: it forces stdio mode and handles `--help`/`--version`
@@ -246,9 +246,11 @@ REDDIT_ARCHIVE_MAX_RETRIES=1     # Retries of a throttled Arctic Shift query (de
 # HOST=127.0.0.1                  # HTTP bind address (default; the Docker image sets 0.0.0.0)
 PORT=3000                          # HTTP server port (default: 3000)
 
-# OAuth Authentication (for HTTP server)
-OAUTH_ENABLED=true                # Set to "true" to enable OAuth protection
-OAUTH_TOKEN=your_secret_token     # Optional, will generate random token if not provided
+# HTTP access (a bearer token is always required unless turned off)
+OAUTH_TOKEN=your_secret_token     # Unset: a new random token at every start, printed to stderr
+# HTTP_ALLOWED_ORIGINS=http://localhost:6274  # Web origins whose pages may call the server
+# HTTP_ALLOWED_HOSTS=mcp.example.com          # Host names the server answers to
+# HTTP_ALLOW_UNAUTHENTICATED=true             # Turn the token off (not recommended)
 ```
 
 ### Quick Start Examples
@@ -287,20 +289,21 @@ The server defaults to stdio mode for MCP client compatibility:
 - **Running via Docker**: Set `TRANSPORT_TYPE=httpStream` for HTTP server on port 3000
 - **Force HTTP mode**: Set `TRANSPORT_TYPE=httpStream` or `TRANSPORT_TYPE=http`
 
-### OAuth Security
+### HTTP Access
 
-The HTTP server supports optional OAuth protection:
+The HTTP server requires a bearer token (`src/utils/http-access.ts`):
 
-- **Disabled by default**: The server runs without authentication
-- **Enable with**: `OAUTH_ENABLED=true`
+- **On by default** since 2.3.0. Only `HTTP_ALLOW_UNAUTHENTICATED=true` turns it off. `OAUTH_ENABLED` is ignored: old examples shipped `OAUTH_ENABLED=false`, so honoring it would leave those setups open
+- **Without a token**, the `Host` must be loopback or in `HTTP_ALLOWED_HOSTS`, and any `Origin` must be in `HTTP_ALLOWED_ORIGINS`. This stops websites and DNS rebinding, not a LAN client, which can forge `Host`
+- **With a token**, the `Host` is checked only when `HTTP_ALLOWED_HOSTS` is set
 - **Token options**:
   - Provide your own: `OAUTH_TOKEN=your-secure-token`
   - Auto-generate: when `OAUTH_TOKEN` is unset or empty, the server creates a random 64-hex-character token and prints it at startup
 - **Usage**: Include `Authorization: Bearer <token>` header in requests to `/mcp`
 - **Responses**: no or malformed header → 401; wrong token → 403, on both `/mcp` and `/health/detail`. Ignored on stdio
-- **With OAuth off**, `/health/detail` always answers 401, because it has no token to check
+- **With the token off**, `/health/detail` always answers 401
 
-Example request with OAuth:
+Example request:
 
 ```bash
 curl -H "Authorization: Bearer your-token" http://localhost:3000/mcp

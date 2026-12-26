@@ -8,8 +8,8 @@ older release.
 
 | Version | Supported |
 | ------- | --------- |
-| 2.0.x   | ✅        |
-| < 2.0   | ❌        |
+| 2.3.x   | ✅        |
+| < 2.3   | ❌        |
 
 ## Reporting a vulnerability
 
@@ -48,7 +48,8 @@ In scope:
   logs, tool output, or requests to unintended endpoints.
 - Path or parameter injection through tool inputs that redirects a request away from its
   intended Reddit endpoint.
-- Authentication bypass on the HTTP transport when `OAUTH_ENABLED=true`.
+- Authentication bypass on the HTTP transport, including a website or another machine reaching the
+  tools without the token.
 - Unintended write operations — a read-only tool call that creates, edits, or deletes Reddit
   content.
 - Dependency vulnerabilities that are reachable from this server's code paths.
@@ -59,9 +60,8 @@ Out of scope:
 - The Arctic Shift archive's data, throttling, and outages (keyless mode reads from it). Report those to [Arctic Shift](https://github.com/ArthurHeitmann/arctic_shift).
 - Findings that require an attacker who already controls the machine or the environment
   variables the server reads.
-- Exposing the HTTP transport to an untrusted network on purpose. It binds `127.0.0.1` by
-  default; overriding `HOST` to a public interface is your risk to accept, and you should
-  set `OAUTH_ENABLED=true` if you do.
+- Access by other machines after you set `HTTP_ALLOW_UNAUTHENTICATED=true`, which turns the HTTP
+  token off.
 - Prompt injection from Reddit content that changes what a connected LLM decides to do. The
   server returns Reddit data faithfully; deciding what to trust is the client's job.
 

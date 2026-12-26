@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Security
+
+- The HTTP server let any website you had open call its tools, and the Docker examples opened it to the network with no token. With `REDDIT_USERNAME` and `REDDIT_PASSWORD` set, that included posting, editing and deleting. stdio, the default, was not affected
+
+### Changed
+
+- HTTP and Docker now require a bearer token. Set `OAUTH_TOKEN` and send `Authorization: Bearer <token>`; without it, the server generates a token at every start and prints it. `OAUTH_ENABLED` is ignored. To run without a token, set `HTTP_ALLOW_UNAUTHENTICATED=true`
+- Browser clients work only from origins listed in `HTTP_ALLOWED_ORIGINS`. The server used to allow every origin
+- With the token off, requests must use `localhost` or a name in `HTTP_ALLOWED_HOSTS`. With a token, that list is optional
+- The Docker examples publish the port on `127.0.0.1` only. Use `3000:3000` to let other machines connect
+- somamcp 2.21.0 and functype 2.6.1. stdio and HTTP responses are unchanged by the update
+
+### Fixed
+
+- The health check in `docker-compose.yml` calls `127.0.0.1`. It called `localhost`, which resolves to IPv6 in the container, where the server does not listen, so the container always showed as unhealthy
+
 ## [2.2.0] - 2026-12-19
 
 ### Added

@@ -41,7 +41,10 @@ Environment Variables:
   REDDIT_BOT_FOOTER     Custom bot footer text (optional, used with REDDIT_BOT_DISCLOSURE=auto)
   TRANSPORT_TYPE        Set to httpStream to serve Streamable HTTP at /mcp (default: stdio)
   PORT, HOST            HTTP port and bind address (defaults: 3000, 127.0.0.1)
-  OAUTH_ENABLED         Set to true to require a bearer token on HTTP (token from OAUTH_TOKEN)
+  OAUTH_TOKEN           Bearer token HTTP clients must send (default: generated and printed at every start)
+  HTTP_ALLOWED_ORIGINS  Web origins whose pages may call the HTTP server, comma-separated (default: none)
+  HTTP_ALLOWED_HOSTS    Host names the HTTP server answers to, comma-separated (see the README)
+  HTTP_ALLOW_UNAUTHENTICATED  Set to true to serve HTTP without a token (not recommended)
 
 Without OAuth credentials, reads come from the Arctic Shift archive, a third-party copy
 of Reddit. Reddit closes its public API in March 2027.
