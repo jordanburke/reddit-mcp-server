@@ -1,7 +1,7 @@
 import crypto from "crypto"
 import dotenv from "dotenv"
 import { Option } from "functype"
-import { type ContentResult, createServer, getRequestHeader } from "somamcp/node"
+import { type ContentResult, createServer } from "somamcp/node"
 import { z } from "zod"
 
 import { getRedditClient, initializeRedditClient } from "./client/reddit-client"
@@ -26,6 +26,7 @@ import {
   formatUserInfo,
   truncateText,
 } from "./utils/formatters"
+import { readHttpAccess, refuseRequest } from "./utils/http-access"
 
 // Load environment variables
 dotenv.config({ quiet: true })
@@ -356,34 +357,38 @@ async function setupRedditClient() {
   }
 }
 
-// OAuth token: generate once at startup, never expose in responses
-const configuredOauthToken = readEnv("OAUTH_TOKEN")
-const oauthToken = configuredOauthToken.getOrElse(() => crypto.randomBytes(32).toString("hex"))
-if (readEnv("OAUTH_ENABLED").getOrElse(() => "false") === "true" && configuredOauthToken.isNone()) {
-  console.error(`[Auth] Generated OAuth token: ${oauthToken}`)
-}
-
-// Bearer-token check for the HTTP transport. Rejecting with a Response sends that response.
-function authenticateBearer(request: Request | undefined): Promise<Record<string, unknown>> {
-  const authHeader = getRequestHeader(request, "authorization")
-  if (!authHeader?.startsWith("Bearer ")) {
-    return Promise.reject(new Response(null, { status: 401 }))
-  }
-
-  const tokenHash = crypto
-    .createHash("sha256")
-    .update(Buffer.from(authHeader.slice(7)))
-    .digest()
-  const expectedHash = crypto.createHash("sha256").update(Buffer.from(oauthToken)).digest()
-  if (!crypto.timingSafeEqual(tokenHash, expectedHash)) {
-    return Promise.reject(new Response(null, { status: 403 }))
-  }
-
-  return Promise.resolve({ authenticated: true })
-}
-
 const transportType = readEnv("TRANSPORT_TYPE").getOrElse(() => "stdio")
 const useHttp = transportType === "httpStream" || transportType === "http"
+
+const httpAccess = readHttpAccess(process.env, () => crypto.randomBytes(32).toString("hex"))
+
+// Runs before every MCP request over HTTP. Rejecting with a Response sends that response.
+function authenticateHttp(request: Request | undefined): Promise<Record<string, unknown>> {
+  if (request === undefined) return Promise.reject(new Response(null, { status: 401 }))
+  return refuseRequest(request, httpAccess).fold<Promise<Record<string, unknown>>>(
+    () => Promise.resolve({ authenticated: httpAccess.token.isSome() }),
+    (refusal) => Promise.reject(refusal),
+  )
+}
+
+function logHttpAccess(host: string): void {
+  if (httpAccess.token.isNone()) {
+    console.error("[Auth] ⚠ HTTP_ALLOW_UNAUTHENTICATED=true: no token is required.")
+    console.error("[Auth] ⚠ Anyone who can reach this port can use every tool, including posting and deleting.")
+    if (!["127.0.0.1", "localhost", "::1"].includes(host)) {
+      console.error(`[Auth] ⚠ The server listens on ${host}, so other machines may be able to reach it.`)
+    }
+    return
+  }
+  if (readEnv("OAUTH_TOKEN").isNone()) {
+    console.error(`[Auth] Generated a token, new at every start: ${httpAccess.token.getOrElse(() => "")}`)
+    console.error("[Auth] Set OAUTH_TOKEN to keep one token across restarts.")
+  }
+  console.error("[Auth] Clients must send: Authorization: Bearer <token>")
+  if (readEnv("OAUTH_ENABLED").getOrElse(() => "true") !== "true") {
+    console.error("[Auth] OAUTH_ENABLED no longer turns the token off. See HTTP_ALLOW_UNAUTHENTICATED in the README.")
+  }
+}
 
 const server = createServer({
   name: "reddit-mcp-server",
@@ -412,10 +417,8 @@ IMPORTANT - Reddit Responsible Builder Policy compliance:
 - Bots must NOT send private/direct messages without explicit user consent
 For details: https://support.reddithelp.com/hc/en-us/articles/42728983564564-Responsible-Builder-Policy`,
 
-  // On stdio somamcp calls authenticate once with no request, so only HTTP gets the bearer check.
-  ...(useHttp && readEnv("OAUTH_ENABLED").getOrElse(() => "false") === "true"
-    ? { authenticate: authenticateBearer }
-    : {}),
+  // On stdio somamcp calls authenticate once with no request, so only HTTP gets the check.
+  ...(useHttp ? { authenticate: authenticateHttp } : {}),
   // test_reddit_mcp_server already reports server health; keep the tool list to Reddit's tools.
   enableIntrospection: false,
   // Keep /health and /health/detail; FastMCP served no /info or /dashboard.
@@ -1689,14 +1692,15 @@ async function main() {
 
   if (useHttp) {
     console.error(`[Setup] Starting HTTP server on ${host}:${port}`)
+    logHttpAccess(host)
     await server.start({
       transportType: "httpStream",
       httpStream: {
         port,
         host,
         endpoint: "/mcp",
-        // FastMCP answered CORS preflight with Access-Control-Allow-Origin: *; keep browser clients working.
-        cors: true,
+        // Browser clients work only from the origins in HTTP_ALLOWED_ORIGINS. Never `true`: that allows any site.
+        cors: httpAccess.allowedOrigins.length > 0 ? { origin: [...httpAccess.allowedOrigins] } : false,
       },
     })
     console.error(`[Setup] HTTP server ready at http://${host}:${port}/mcp`)

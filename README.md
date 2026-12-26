@@ -349,15 +349,16 @@ TRANSPORT_TYPE=httpStream PORT=3000 node dist/index.js
 - The server binds `127.0.0.1` unless you set `HOST`. The Docker image sets `HOST=0.0.0.0`.
 - `/health` answers `{"name":"reddit-mcp-server","status":"running"}` and needs no token.
 
-### With OAuth Protection
+### Access Token
+
+The HTTP server requires a bearer token. Set your own so it survives restarts:
 
 ```bash
-export OAUTH_ENABLED=true
 export OAUTH_TOKEN=$(openssl rand -hex 32)
 TRANSPORT_TYPE=httpStream node dist/index.js
 ```
 
-If `OAUTH_TOKEN` is unset or empty, the server generates one and prints it at startup. Make authenticated requests:
+If `OAUTH_TOKEN` is unset or empty, the server generates a new one at every start and prints it. Send it with each request:
 
 ```bash
 curl -H "Authorization: Bearer $OAUTH_TOKEN" \
@@ -369,6 +370,18 @@ curl -H "Authorization: Bearer $OAUTH_TOKEN" \
 
 A request with no token gets 401, and a wrong token gets 403.
 
+`OAUTH_ENABLED` has no effect since 2.3.0. In earlier versions the token was off unless it was `true`.
+
+### Browsers, Hosts and Running Without a Token
+
+| Variable                     | Default | Description                                                                                       |
+| ---------------------------- | ------- | ------------------------------------------------------------------------------------------------- |
+| `HTTP_ALLOWED_ORIGINS`       | None    | Web origins whose pages may call the server, comma-separated, such as `http://localhost:6274`     |
+| `HTTP_ALLOWED_HOSTS`         | Any     | Host names the server answers to, comma-separated. `localhost` always works                       |
+| `HTTP_ALLOW_UNAUTHENTICATED` | `false` | `true` turns the token off. Anyone who can reach the port can then use every tool, even to delete |
+
+With the token off, the server answers only to `localhost` and the names in `HTTP_ALLOWED_HOSTS`, and refuses pages from origins you haven't listed. That stops websites, not other machines: a client on your network can send any host name. Keep the port on `127.0.0.1`.
+
 ## Docker
 
 ### Quick Start
@@ -379,14 +392,15 @@ docker pull ghcr.io/jordanburke/reddit-mcp-server:latest
 
 docker run -d \
   --name reddit-mcp \
-  -p 3000:3000 \
+  -p 127.0.0.1:3000:3000 \
+  -e OAUTH_TOKEN=your_secret_token \
   -e REDDIT_CLIENT_ID=your_client_id \
   -e REDDIT_CLIENT_SECRET=your_client_secret \
   -e REDDIT_SAFE_MODE=standard \
   ghcr.io/jordanburke/reddit-mcp-server:latest
 ```
 
-Leave out the two credential variables to run the container keyless.
+Generate the token with `openssl rand -hex 32`, and send it as shown in [Access Token](#access-token). Leave out the two Reddit credential variables to run the container keyless. To let other machines connect, publish `-p 3000:3000` instead.
 
 ### Docker Compose
 
@@ -395,16 +409,14 @@ services:
   reddit-mcp:
     image: ghcr.io/jordanburke/reddit-mcp-server:latest
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       - REDDIT_CLIENT_ID=${REDDIT_CLIENT_ID}
       - REDDIT_CLIENT_SECRET=${REDDIT_CLIENT_SECRET}
       - REDDIT_USERNAME=${REDDIT_USERNAME}
       - REDDIT_PASSWORD=${REDDIT_PASSWORD}
       - REDDIT_SAFE_MODE=standard
-      - OAUTH_ENABLED=${OAUTH_ENABLED:-false}
-      # Unset or empty: the server generates a token and prints it at startup
-      - OAUTH_TOKEN=${OAUTH_TOKEN}
+      - OAUTH_TOKEN=${OAUTH_TOKEN:?set OAUTH_TOKEN, for example with openssl rand -hex 32}
     restart: unless-stopped
 ```
 
@@ -412,7 +424,7 @@ services:
 
 ```bash
 docker build -t reddit-mcp-server .
-docker run -d --name reddit-mcp -p 3000:3000 --env-file .env reddit-mcp-server
+docker run -d --name reddit-mcp -p 127.0.0.1:3000:3000 --env-file .env reddit-mcp-server
 ```
 
 ## Reddit Responsible Builder Policy
