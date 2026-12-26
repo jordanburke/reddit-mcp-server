@@ -80,13 +80,13 @@ pnpm validate
 pnpm run ci    # validate's checks without fixing, as CI runs them (type `run`: `pnpm ci` is a clean install)
 pnpm start
 
-# Format code with Prettier
+# Format code with oxfmt
 pnpm format
 
 # Check code formatting
 pnpm format:check
 
-# Lint code with ESLint
+# Lint code with Oxlint
 pnpm lint
 
 # Fix linting issues
@@ -400,7 +400,7 @@ git push origin "v$(node -p "require('./package.json').version")"
 
 If you find a released commit on `main` with no npm publish, this is the first thing to check.
 
-If you edit these JSON files with a script, run `pnpm format` afterwards — `JSON.stringify(j, null, 2)` expands Prettier's collapsed arrays and produces a noisy diff.
+If you edit these JSON files with a script, run `pnpm format` afterwards — `JSON.stringify(j, null, 2)` expands the arrays oxfmt keeps on one line and produces a noisy diff.
 
 ### Or: use the `vbctp` skill, but stage the JSON files first
 

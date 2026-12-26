@@ -43,11 +43,9 @@ __tests__
 test/
 
 # Development files
-.eslintrc*
-.prettierrc*
 tsconfig.json
 vitest.config.ts
-eslint.config.js
+oxlint.config.ts
 
 # CI/CD
 .github
