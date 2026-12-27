@@ -60,8 +60,8 @@ Out of scope:
 - The Arctic Shift archive's data, throttling, and outages (keyless mode reads from it). Report those to [Arctic Shift](https://github.com/ArthurHeitmann/arctic_shift).
 - Findings that require an attacker who already controls the machine or the environment
   variables the server reads.
-- Access by other machines after you set `HTTP_ALLOW_UNAUTHENTICATED=true`, which turns the HTTP
-  token off.
+- Access by other machines after you set `HTTP_ALLOW_UNAUTHENTICATED=true` with no `OAUTH_TOKEN`, which
+  turns the HTTP token off.
 - Prompt injection from Reddit content that changes what a connected LLM decides to do. The
   server returns Reddit data faithfully; deciding what to trust is the client's job.
 

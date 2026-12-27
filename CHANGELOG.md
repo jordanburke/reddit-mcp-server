@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Changed
+
+- The HTTP token check now comes from somamcp 2.22.0. The settings keep their names, and stdio is unchanged. What differs:
+  - A token in `OAUTH_TOKEN` always counts, even with `HTTP_ALLOW_UNAUTHENTICATED=true`. To run without a token, unset `OAUTH_TOKEN` too
+  - Refused requests get a JSON body with an `error`, and a 401 carries `WWW-Authenticate: Bearer`
+  - `Bearer` is accepted in any letter case, and with more than one space after it
+  - Spaces around a setting are ignored, so `HTTP_ALLOW_UNAUTHENTICATED="true "` now turns the token off
+  - `HTTP_ALLOWED_HOSTS` entries with `*`, `@`, `?`, `#` or `\` are ignored with a startup warning. With a token and no readable entry left, any host name is accepted
+  - The server warns at startup when `OAUTH_TOKEN` is shorter than 16 characters
+
 ## [2.3.0] - 2026-12-26
 
 ### Security

@@ -1,7 +1,6 @@
-import crypto from "crypto"
 import dotenv from "dotenv"
 import { Option } from "functype"
-import { type ContentResult, createServer } from "somamcp/node"
+import { type ContentResult, createHttpAccess, createServer } from "somamcp/node"
 import { z } from "zod"
 
 import { getRedditClient, initializeRedditClient } from "./client/reddit-client"
@@ -26,7 +25,6 @@ import {
   formatUserInfo,
   truncateText,
 } from "./utils/formatters"
-import { MCP_ENDPOINT, readHttpAccess, refuseRequest } from "./utils/http-access"
 
 // Load environment variables
 dotenv.config({ quiet: true })
@@ -360,34 +358,14 @@ async function setupRedditClient() {
 const transportType = readEnv("TRANSPORT_TYPE").getOrElse(() => "stdio")
 const useHttp = transportType === "httpStream" || transportType === "http"
 
-const httpAccess = readHttpAccess(process.env, () => crypto.randomBytes(32).toString("hex"))
-
-// Runs before every MCP request over HTTP. Rejecting with a Response sends that response.
-function authenticateHttp(request: Request | undefined): Promise<Record<string, unknown>> {
-  if (request === undefined) return Promise.reject(new Response(null, { status: 401 }))
-  return refuseRequest(request, httpAccess).fold<Promise<Record<string, unknown>>>(
-    () => Promise.resolve({ authenticated: httpAccess.token.isSome() }),
-    (refusal) => Promise.reject(refusal),
-  )
-}
+const httpAccess = createHttpAccess({ tokenVariable: "OAUTH_TOKEN", risk: "including posting and deleting" })
 
 function logHttpAccess(host: string): void {
-  httpAccess.ignored.forEach((entry) => console.error(`[Auth] ⚠ Ignored an entry that could not be read. ${entry}`))
-  if (httpAccess.token.isNone()) {
-    console.error("[Auth] ⚠ HTTP_ALLOW_UNAUTHENTICATED=true: no token is required.")
-    console.error("[Auth] ⚠ Anyone who can reach this port can use every tool, including posting and deleting.")
-    if (!["127.0.0.1", "localhost", "::1"].includes(host)) {
-      console.error(`[Auth] ⚠ The server listens on ${host}, so other machines may be able to reach it.`)
-    }
-    return
-  }
-  if (readEnv("OAUTH_TOKEN").isNone()) {
-    console.error(`[Auth] Generated a token, new at every start: ${httpAccess.token.getOrElse(() => "")}`)
-    console.error("[Auth] Set OAUTH_TOKEN to keep one token across restarts.")
-  }
-  console.error("[Auth] Clients must send: Authorization: Bearer <token>")
+  httpAccess.describe(host).forEach((line) => console.error(line))
+  // .env.example and the Docker examples shipped OAUTH_ENABLED=false up to 2.2.0, so honoring it would leave
+  // everyone who copied them open.
   if (readEnv("OAUTH_ENABLED").getOrElse(() => "true") !== "true") {
-    console.error("[Auth] OAUTH_ENABLED no longer turns the token off. See HTTP_ALLOW_UNAUTHENTICATED in the README.")
+    console.error("[Auth] OAUTH_ENABLED does not turn the token off. See HTTP_ALLOW_UNAUTHENTICATED in the README.")
   }
 }
 
@@ -418,8 +396,8 @@ IMPORTANT - Reddit Responsible Builder Policy compliance:
 - Bots must NOT send private/direct messages without explicit user consent
 For details: https://support.reddithelp.com/hc/en-us/articles/42728983564564-Responsible-Builder-Policy`,
 
-  // On stdio somamcp calls authenticate once with no request, so only HTTP gets the check.
-  ...(useHttp ? { authenticate: authenticateHttp } : {}),
+  // Checks HTTP requests only: stdio has no request, and always passes.
+  authenticate: httpAccess.authenticate,
   // test_reddit_mcp_server already reports server health; keep the tool list to Reddit's tools.
   enableIntrospection: false,
   // Keep /health and /health/detail; FastMCP served no /info or /dashboard.
@@ -1699,9 +1677,9 @@ async function main() {
       httpStream: {
         port,
         host,
-        endpoint: MCP_ENDPOINT,
+        endpoint: "/mcp",
         // Browser clients work only from the origins in HTTP_ALLOWED_ORIGINS. Never `true`: that allows any site.
-        cors: httpAccess.allowedOrigins.length > 0 ? { origin: [...httpAccess.allowedOrigins] } : false,
+        cors: httpAccess.cors,
       },
     })
     console.error(`[Setup] HTTP server ready at http://${host}:${port}/mcp`)

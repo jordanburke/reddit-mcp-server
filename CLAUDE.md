@@ -115,7 +115,7 @@ pnpm lint:fix
 3. **Server and Tools** (`src/index.ts`): There is no `src/tools/` directory — every MCP tool is registered here with `server.addTool`:
    - The server is `createServer` from `somamcp/node` (port + stdio), with `enableIntrospection: false` so the tool list stays Reddit's 25 tools (`test_reddit_mcp_server` covers health)
    - Tools never throw: a failure returns `toolError(text)`, a `ContentResult` with `isError: true`. somamcp would turn a thrown error into an auto-classified JSON report whose keyword-matched suggestions mislead (a missing `subreddit` reads as "internal error"). `fold` needs `fold<string | ContentResult>(…)`, because it takes its type from the first branch
-   - `authenticateHttp` is attached only for HTTP and applies `refuseRequest` (`src/utils/http-access.ts`); on stdio somamcp calls `authenticate` once with no request, which would always fail
+   - `createHttpAccess` (somamcp) decides who may call the server over HTTP; its `authenticate` is passed on every transport, because it lets stdio through
    - Shared render helpers: `formatPostSummary`, `formatUserContent`, `nextPageHint`, `sourceDisclaimer` (pages), `archiveDisclaimer` (single-item keyless tools)
    - Client setup (`setupRedditClient`) and transport startup (stdio or httpStream)
    - `src/bin.ts` is the npx/CLI entry point: it forces stdio mode and handles `--help`/`--version`
@@ -215,7 +215,7 @@ Listing tools (`get_top_posts`, `browse_subreddit`, `search_reddit`, `get_user_p
 
 ## Environment Setup
 
-Environment variables (every one is read through `readEnv` in `src/utils/env.ts`, so a blank `KEY=` line counts as unset, matching a copied `.env.example`; so does an unfilled Claude Desktop `${user_config.<key>}` placeholder, though every `manifest.json` setting should still carry a `default`):
+Environment variables (all but the four HTTP access ones below are read through `readEnv` in `src/utils/env.ts`, so a blank `KEY=` line counts as unset, matching a copied `.env.example`; so does an unfilled Claude Desktop `${user_config.<key>}` placeholder, though every `manifest.json` setting should still carry a `default`):
 
 ```bash
 # Reddit API Credentials (optional — without them, reads are keyless, from the Arctic Shift archive)
@@ -246,11 +246,11 @@ REDDIT_ARCHIVE_MAX_RETRIES=1     # Retries of a throttled Arctic Shift query (de
 # HOST=127.0.0.1                  # HTTP bind address (default; the Docker image sets 0.0.0.0)
 PORT=3000                          # HTTP server port (default: 3000)
 
-# HTTP access (a bearer token is always required unless turned off)
+# HTTP access, read by somamcp: blank counts as unset, a placeholder does not (a bearer token is always required unless turned off)
 OAUTH_TOKEN=your_secret_token     # Unset: a new random token at every start, printed to stderr
 # HTTP_ALLOWED_ORIGINS=http://localhost:6274  # Web origins whose pages may call the server
 # HTTP_ALLOWED_HOSTS=mcp.example.com          # Host names the server answers to
-# HTTP_ALLOW_UNAUTHENTICATED=true             # Turn the token off (not recommended)
+# HTTP_ALLOW_UNAUTHENTICATED=true             # Turn the token off, while OAUTH_TOKEN is unset (not recommended)
 ```
 
 ### Quick Start Examples
@@ -291,16 +291,16 @@ The server defaults to stdio mode for MCP client compatibility:
 
 ### HTTP Access
 
-The HTTP server requires a bearer token (`src/utils/http-access.ts`):
+The HTTP server requires a bearer token. The check is somamcp's `createHttpAccess`, reading the token from `OAUTH_TOKEN`; fix a problem with it there, not here:
 
-- **On by default** since 2.3.0. Only `HTTP_ALLOW_UNAUTHENTICATED=true` turns it off. `OAUTH_ENABLED` is ignored: old examples shipped `OAUTH_ENABLED=false`, so honoring it would leave those setups open
+- **On by default** since 2.3.0. Only `HTTP_ALLOW_UNAUTHENTICATED=true` turns it off, and only while `OAUTH_TOKEN` is unset: a token that is set always counts. `OAUTH_ENABLED` is ignored: old examples shipped `OAUTH_ENABLED=false`, so honoring it would leave those setups open
 - **Without a token**, the `Host` must be loopback or in `HTTP_ALLOWED_HOSTS`, and any `Origin` must be in `HTTP_ALLOWED_ORIGINS`. This stops websites and DNS rebinding, not a LAN client, which can forge `Host`
 - **With a token**, the `Host` is checked only when `HTTP_ALLOWED_HOSTS` is set
 - **Token options**:
   - Provide your own: `OAUTH_TOKEN=your-secure-token`
   - Auto-generate: when `OAUTH_TOKEN` is unset or empty, the server creates a random 64-hex-character token and prints it at startup
 - **Usage**: Include `Authorization: Bearer <token>` header in requests to `/mcp`
-- **Responses**: no or malformed header → 401; wrong token → 403, on both `/mcp` and `/health/detail`. Ignored on stdio
+- **Responses**: no or malformed header → 401 with `WWW-Authenticate: Bearer`; wrong token → 403; both with a JSON `error`, on both `/mcp` and `/health/detail`. Ignored on stdio
 - **With the token off**, `/health/detail` always answers 401
 
 Example request:
