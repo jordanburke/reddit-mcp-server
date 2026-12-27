@@ -5,7 +5,8 @@ type Tool = { readonly name: string; readonly execute: (args: Record<string, unk
 
 const { tools, client } = vi.hoisted(() => ({ tools: new Map<string, Tool>(), client: { keyless: true } }))
 
-vi.mock("somamcp/node", () => ({
+vi.mock("somamcp/node", async (original) => ({
+  ...(await original<object>()),
   createServer: () => ({ addTool: (tool: Tool) => tools.set(tool.name, tool), start: () => Promise.resolve() }),
   getRequestHeader: () => undefined,
 }))

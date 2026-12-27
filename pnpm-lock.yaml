@@ -198,8 +198,8 @@ importers:
         specifier: ^2.6.1
         version: 2.6.1
       somamcp:
-        specifier: ^2.21.0
-        version: 2.21.0(@opentelemetry/api@1.9.1)
+        specifier: ^2.22.0
+        version: 2.22.0(@opentelemetry/api@1.9.1)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -1816,8 +1816,8 @@ packages:
   sisteransi@1.0.5:
     resolution: {integrity: sha512-bLGGlR1QxBcynn2d5YmDX4MGjlZvy2MRBDRNHLJ8VI6l6+9FUiyTFNJ0IveOSP0bcXgVDPRcfGqA0pjaqUpfVg==}
 
-  somamcp@2.21.0:
-    resolution: {integrity: sha512-nVus3oVQchs+KZBeUt9WodKHIXOsMQ9B/4OmDH4TsLDzUpk4D4UUTVWG70hs+SmzLlr8qn4oGrF+uhiHAGslaw==}
+  somamcp@2.22.0:
+    resolution: {integrity: sha512-7iFLffrJGaVPDbcUwZ+LU1YsUFV7SwnFhUrXc49F5A5ZkrbKCYpnJJG4NTL0MVxV+Wl/r9QbI/tZJfW9N31ekg==}
     peerDependencies:
       '@opentelemetry/api': ^1.9.0
     peerDependenciesMeta:
@@ -3338,7 +3338,7 @@ snapshots:
 
   sisteransi@1.0.5: {}
 
-  somamcp@2.21.0(@opentelemetry/api@1.9.1):
+  somamcp@2.22.0(@opentelemetry/api@1.9.1):
     dependencies:
       '@hono/node-server': 2.2.0(hono@5.0.5)
       '@modelcontextprotocol/client': 2.5.0
