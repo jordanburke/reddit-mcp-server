@@ -215,7 +215,7 @@ Listing tools (`get_top_posts`, `browse_subreddit`, `search_reddit`, `get_user_p
 
 ## Environment Setup
 
-Environment variables (every one is read through `readEnv` in `src/utils/env.ts`, so a blank `KEY=` line counts as unset, matching a copied `.env.example`; so does an unfilled Claude Desktop `${user_config.<key>}` placeholder, though every `manifest.json` setting should still carry a `default`):
+Environment variables (all but the four HTTP access ones below are read through `readEnv` in `src/utils/env.ts`, so a blank `KEY=` line counts as unset, matching a copied `.env.example`; so does an unfilled Claude Desktop `${user_config.<key>}` placeholder, though every `manifest.json` setting should still carry a `default`):
 
 ```bash
 # Reddit API Credentials (optional — without them, reads are keyless, from the Arctic Shift archive)
@@ -246,11 +246,11 @@ REDDIT_ARCHIVE_MAX_RETRIES=1     # Retries of a throttled Arctic Shift query (de
 # HOST=127.0.0.1                  # HTTP bind address (default; the Docker image sets 0.0.0.0)
 PORT=3000                          # HTTP server port (default: 3000)
 
-# HTTP access (a bearer token is always required unless turned off)
+# HTTP access, read by somamcp: blank counts as unset, a placeholder does not (a bearer token is always required unless turned off)
 OAUTH_TOKEN=your_secret_token     # Unset: a new random token at every start, printed to stderr
 # HTTP_ALLOWED_ORIGINS=http://localhost:6274  # Web origins whose pages may call the server
 # HTTP_ALLOWED_HOSTS=mcp.example.com          # Host names the server answers to
-# HTTP_ALLOW_UNAUTHENTICATED=true             # Turn the token off (not recommended)
+# HTTP_ALLOW_UNAUTHENTICATED=true             # Turn the token off, while OAUTH_TOKEN is unset (not recommended)
 ```
 
 ### Quick Start Examples

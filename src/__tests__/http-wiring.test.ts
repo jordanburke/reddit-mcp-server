@@ -71,6 +71,20 @@ describe("how index.ts starts the server", () => {
     await expect(config.authenticate?.(request({ host: "attacker.example" }))).rejects.toMatchObject({ status: 403 })
   })
 
+  it("warns at startup about an open server and about OAUTH_ENABLED", async () => {
+    vi.stubEnv("OAUTH_TOKEN", "")
+    await startWith({
+      TRANSPORT_TYPE: "httpStream",
+      HOST: "0.0.0.0",
+      HTTP_ALLOW_UNAUTHENTICATED: "true",
+      OAUTH_ENABLED: "false",
+    })
+    const logged = vi.mocked(console.error).mock.calls.join("\n")
+    expect(logged).toContain("can use every tool, including posting and deleting")
+    expect(logged).toContain("listens on 0.0.0.0")
+    expect(logged).toContain("OAUTH_ENABLED does not turn the token off")
+  })
+
   it("sends CORS headers only for listed origins", async () => {
     const { options } = await startWith({ TRANSPORT_TYPE: "http", HTTP_ALLOWED_ORIGINS: "https://app.example.com" })
     expect(options.httpStream?.cors).toEqual({ origin: ["https://app.example.com"] })
