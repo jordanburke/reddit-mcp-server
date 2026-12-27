@@ -1,6 +1,6 @@
 {
   "name": "reddit-mcp-server",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "A Model Context Protocol (MCP) server for Reddit with full read AND write operations - create posts, reply, edit, and delete content.",
   "type": "module",
   "main": "dist/index.js",
@@ -82,7 +82,7 @@
     "msw": "^3.0.13",
     "rimraf": "^6.1.6",
     "ts-builds": "^5.3.1",
-    "tsdown": "^0.23.12",
+    "tsdown": "^0.23.13",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3"
   },
