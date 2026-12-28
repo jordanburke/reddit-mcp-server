@@ -261,30 +261,30 @@ Reddit closed self-service OAuth app creation in November 2025, and as of 2026-1
 
 ### Mode Comparison
 
-| Mode              | Rate Limit     | Setup Required    | Tools Available                                 | Best For      |
-| ----------------- | -------------- | ----------------- | ----------------------------------------------- | ------------- |
-| `auto` (default)  | 60-100 req/min | OAuth credentials | All tools                                       | Most users    |
-| `authenticated`   | 60-100 req/min | OAuth credentials | All tools                                       | Explicit mode |
-| `auto` (no creds) | Shared, free   | None              | Most read tools ([Keyless Mode](#keyless-mode)) | New users     |
-| `anonymous`       | Shared, free   | None              | Same as `auto` without credentials              | Legacy alias  |
-| `session`         | 60-100 req/min | Browser cookie    | All tools                                       | No API app    |
+| Mode              | Rate Limit          | Setup Required    | Tools Available                                 | Best For      |
+| ----------------- | ------------------- | ----------------- | ----------------------------------------------- | ------------- |
+| `auto` (default)  | 60-100 req/min      | OAuth credentials | All tools                                       | Most users    |
+| `authenticated`   | 60-100 req/min      | OAuth credentials | All tools                                       | Explicit mode |
+| `auto` (no creds) | Shared, free        | None              | Most read tools ([Keyless Mode](#keyless-mode)) | New users     |
+| `anonymous`       | Shared, free        | None              | Same as `auto` without credentials              | Legacy alias  |
+| `session`         | 100 / 10 min (seen) | Browser cookie    | All tools                                       | No API app    |
 
 If Reddit rejects your credentials at startup, `auto` logs a warning and starts anyway, and each tool call reports the error. `authenticated` and `session` exit instead.
 
 ### Web Session Mode (no API app)
 
-**Warning:** This mode mints tokens with the client IDs of Reddit's own website and Android app, and sends a browser User-Agent by default, so Reddit sees the traffic as those apps. Reddit can block cookie-authenticated automation, and your account can be banned. This is not an official API app and may conflict with the Reddit Responsible Builder Policy. Use it only if you accept that risk.
+**Warning:** This mode mints tokens with the client ID of Reddit's own website, and sends a browser User-Agent by default, so Reddit sees the traffic as its own website. Reddit can block cookie-authenticated automation, and your account can be banned. This is not an official API app and may conflict with the Reddit Responsible Builder Policy. Use it only if you accept that risk.
 
 If you are signed in to reddit.com in a browser, the server can use that session instead of a registered API app. The mode is strictly opt-in: set `REDDIT_AUTH_MODE=session` and `REDDIT_SESSION_COOKIE` to the `Cookie` request header of any `www.reddit.com` request (it must contain `reddit_session`), or `REDDIT_SESSION_COOKIE_FILE` to a file holding that header. `auto` ignores the cookie.
 
-How it works: the server exchanges the cookie for a ~24-hour OAuth bearer at `accounts.reddit.com/api/access_token`, sends it to `oauth.reddit.com`, and refreshes it before it expires. Search uses Reddit's Android-app bearer because `oauth.reddit.com` refuses the web client's token for search. The default User-Agent in this mode is a browser User-Agent. In session mode the account is always resolved from `/api/v1/me`, so `REDDIT_USERNAME` is ignored and `get_my_overview` / `get_my_saved` read the cookie's account. A 403 from Reddit is returned as an error (it can mean a private subreddit, not only a block page).
+How it works: the server exchanges the cookie for a ~24-hour OAuth bearer at `accounts.reddit.com/api/access_token`, sends it to `oauth.reddit.com`, and refreshes it before it expires. The default User-Agent in this mode is a browser User-Agent. In session mode the account is always resolved from `/api/v1/me`, so `REDDIT_USERNAME` is ignored and `get_my_overview` / `get_my_saved` read the cookie's account. A 403 from Reddit is returned as an error (it can mean a private subreddit, not only a block page).
 
 Caveats:
 
 - The cookie is a real credential. Keep it out of shell history, screenshots and commits; anyone holding it can act as the account.
 - The cookie must be a single line containing `reddit_session`. A malformed cookie fails at startup with an error that does not repeat its value.
 - `reddit_session` lasts about six months. If the browser signs out or the cookie expires, requests fail until you copy a fresh header.
-- Writes work through the same bearer, so `REDDIT_SAFE_MODE` still applies. The rate limit is the usual 60-100 requests per minute.
+- Writes work through the same bearer, so `REDDIT_SAFE_MODE` still applies. Reddit's rate limit for this token applies: in testing it allowed 100 requests per 10 minutes, not the 60-100 per minute of a registered app.
 
 ```json
 {

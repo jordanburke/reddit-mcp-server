@@ -78,16 +78,13 @@ function listingCursor(data: { readonly [key: string]: unknown }): Pick<Page<unk
 }
 
 // Web-session mode: a signed-in browser cookie is exchanged for OAuth bearers at accounts.reddit.com.
-// These are Reddit's own public client IDs for its Android app and website; the request authenticates
-// with the session cookie, not a client secret. Search only accepts the Android app's bearer.
+// This is the public client ID of Reddit's own website; the request authenticates with the session
+// cookie, not a client secret.
 const SESSION_TOKEN_URL = "https://accounts.reddit.com/api/access_token"
 const SESSION_WEB_CLIENT_ID = "0R-WAMhuoo-MyQ"
-const SESSION_ANDROID_CLIENT_ID = "ohXpoqrZYub1kg"
 // Refresh a minute before the bearer's own expiry so a request cannot race it.
 const SESSION_TOKEN_MARGIN_MS = 60_000
 const SESSION_TOKEN_FALLBACK_TTL_MS = 24 * 60 * 60 * 1000
-
-type SessionTokenKind = "web" | "android"
 
 function jwtClaims(token: string): Option<{ readonly exp?: number; readonly sub?: string }> {
   const payload = token.split(".").at(1)
@@ -143,10 +140,6 @@ export class RedditClient {
   private sessionToken?: string
 
   private sessionTokenExpiry: number = 0
-
-  private androidToken?: string
-
-  private androidTokenExpiry: number = 0
 
   private resolvedUsername?: string
 
@@ -228,8 +221,7 @@ export class RedditClient {
 
       if (requiresAuth) {
         if (this.isSession) {
-          // Mints (or reuses) the bearer for this route; search needs the Android app's token.
-          await this.ensureSessionToken(this.sessionTokenKind(path))
+          await this.ensureSessionToken()
         } else if (Date.now() >= this.tokenExpiry || !this.authenticated) {
           const authResult = await this.authenticate()
           authResult.orThrow((e) => e)
@@ -243,7 +235,7 @@ export class RedditClient {
       }
 
       if (this.isSession) {
-        headers["Authorization"] = `Bearer ${await this.ensureSessionToken(this.sessionTokenKind(path))}`
+        headers["Authorization"] = `Bearer ${await this.ensureSessionToken()}`
       } else if (requiresAuth && this.accessToken !== undefined) {
         headers["Authorization"] = `Bearer ${this.accessToken}`
       }
@@ -252,7 +244,7 @@ export class RedditClient {
       const sendWithReauth = async (targetUrl: string, targetHeaders: Record<string, string>): Promise<Response> => {
         const initial = await this.fetchWithRetry(targetUrl, options, targetHeaders, path, 0)
         if (initial.status !== 401 || !(this.authenticated || this.isSession)) return initial
-        const authorization = await this.reauthorize(path)
+        const authorization = await this.reauthorize()
         return this.fetchWithRetry(targetUrl, options, { ...targetHeaders, Authorization: authorization }, path, 0)
       }
 
@@ -280,7 +272,7 @@ export class RedditClient {
 
     if (this.isSession) {
       const attempt = await Try.async(async (): Promise<void> => {
-        await this.ensureSessionToken("web")
+        await this.ensureSessionToken()
         this.authenticated = true
       })
       return attempt.toEither((error) => error)
@@ -415,31 +407,21 @@ export class RedditClient {
   }
 
   // Re-authenticate and return a fresh Bearer header value (throws via orThrow on failure).
-  private async reauthorize(path: string): Promise<string> {
+  private async reauthorize(): Promise<string> {
     if (this.isSession) {
-      const kind = this.sessionTokenKind(path)
       this.sessionToken = undefined
       this.sessionTokenExpiry = 0
-      if (kind === "android") {
-        this.androidToken = undefined
-        this.androidTokenExpiry = 0
-      }
-      return `Bearer ${await this.ensureSessionToken(kind)}`
+      return `Bearer ${await this.ensureSessionToken()}`
     }
     const result = await this.authenticate()
     result.orThrow((e) => e)
     return `Bearer ${this.accessToken}`
   }
 
-  // Search is the one route oauth.reddit.com refuses the web client's bearer for; the Android app's works.
-  private sessionTokenKind(path: string): SessionTokenKind {
-    return path.includes("/search") ? "android" : "web"
-  }
-
-  private async ensureSessionToken(kind: SessionTokenKind): Promise<string> {
+  private async ensureSessionToken(): Promise<string> {
     const now = Date.now()
-    const cached = kind === "android" ? this.androidToken : this.sessionToken
-    const expiry = kind === "android" ? this.androidTokenExpiry : this.sessionTokenExpiry
+    const cached = this.sessionToken
+    const expiry = this.sessionTokenExpiry
     if (cached !== undefined && now < expiry) return cached
 
     if (this.sessionCookieError !== undefined) {
@@ -449,7 +431,7 @@ export class RedditClient {
       throw new Error("Web session mode requires REDDIT_AUTH_MODE=session and REDDIT_SESSION_COOKIE")
     }
 
-    const clientId = kind === "android" ? SESSION_ANDROID_CLIENT_ID : SESSION_WEB_CLIENT_ID
+    const clientId = SESSION_WEB_CLIENT_ID
     // The cookie is validated above, but never let a raw fetch error (which could echo the header)
     // reach a tool result or a log.
     const minted = await Try.async(() =>
@@ -493,13 +475,8 @@ export class RedditClient {
       typeof claims?.exp === "number"
         ? claims.exp * 1000 - SESSION_TOKEN_MARGIN_MS
         : now + SESSION_TOKEN_FALLBACK_TTL_MS - SESSION_TOKEN_MARGIN_MS
-    if (kind === "android") {
-      this.androidToken = token
-      this.androidTokenExpiry = expiresAt
-    } else {
-      this.sessionToken = token
-      this.sessionTokenExpiry = expiresAt
-    }
+    this.sessionToken = token
+    this.sessionTokenExpiry = expiresAt
     return token
   }
 

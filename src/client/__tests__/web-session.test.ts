@@ -90,7 +90,7 @@ describe("RedditClient web session mode", () => {
     expect(apiInit.headers.Authorization).toBe(`Bearer ${token}`)
   })
 
-  it("uses the Android-app bearer for search", async () => {
+  it("uses the same web bearer for search", async () => {
     const token = jwt({ sub: "t2_session", exp: Math.floor(Date.now() / 1000) + 3600 })
     mockFetch.mockResolvedValueOnce(minted(token))
     mockFetch.mockResolvedValueOnce(ok({ data: { children: [], after: null, before: null } }))
@@ -98,9 +98,10 @@ describe("RedditClient web session mode", () => {
     const result = await new RedditClient(sessionConfig).searchReddit("cats")
 
     expect(result.isRight()).toBe(true)
+    expect(mockFetch).toHaveBeenCalledTimes(2)
     const [mintUrl, mintInit] = mockFetch.mock.calls[0]
     expect(mintUrl).toBe("https://accounts.reddit.com/api/access_token")
-    expect(mintInit.headers.Authorization).toBe(`Basic ${Buffer.from("ohXpoqrZYub1kg:").toString("base64")}`)
+    expect(mintInit.headers.Authorization).toBe(`Basic ${Buffer.from("0R-WAMhuoo-MyQ:").toString("base64")}`)
     const [apiUrl, apiInit] = mockFetch.mock.calls[1]
     expect(apiUrl).toContain("https://oauth.reddit.com/search.json?")
     expect(apiInit.headers.Authorization).toBe(`Bearer ${token}`)
