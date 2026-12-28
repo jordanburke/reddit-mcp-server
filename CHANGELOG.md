@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- `REDDIT_AUTH_MODE=session` with `REDDIT_SESSION_COOKIE` or `REDDIT_SESSION_COOKIE_FILE`: use a signed-in reddit.com browser session instead of a registered API app. The server mints a short-lived OAuth bearer from the cookie, refreshes it before it expires, and resolves the account from `/api/v1/me` (`REDDIT_USERNAME` is ignored). `auto` ignores the cookie, and a malformed cookie fails at startup with a message that does not repeat its value. **Warning:** this mode uses the client ID of Reddit's own website and sends a browser User-Agent by default; Reddit can block cookie-authenticated automation and ban the account
+
 ## [2.4.0] - 2026-12-27
 
 ### Changed
