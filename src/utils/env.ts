@@ -55,6 +55,11 @@ export function parseSessionCookie(raw: string): Either<string, string> {
   if ([...value].some((ch) => ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127)) {
     return Left("REDDIT_SESSION_COOKIE is malformed: it must be a single header line with no line breaks")
   }
+  if ([...value].some((ch) => ch.charCodeAt(0) > 255)) {
+    return Left(
+      "REDDIT_SESSION_COOKIE is malformed: it contains a character that a header can't carry, such as a curly quote",
+    )
+  }
   if (!REDDIT_SESSION_COOKIE_PAIR.test(value)) {
     return Left("REDDIT_SESSION_COOKIE is malformed: it must contain a reddit_session cookie")
   }

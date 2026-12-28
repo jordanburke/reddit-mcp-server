@@ -64,6 +64,15 @@ describe("parseSessionCookie", () => {
     expect(error).not.toContain("token_v2")
   })
 
+  it("rejects a character a header can't carry, without repeating the value", () => {
+    const error = parseSessionCookie("reddit_session=abc\u2026").fold(
+      (message) => message,
+      () => "",
+    )
+    expect(error).toContain("malformed")
+    expect(error).not.toContain("abc")
+  })
+
   it("rejects a cookie without reddit_session", () => {
     expect(parseSessionCookie("token_v2=xyz").isLeft()).toBe(true)
   })
