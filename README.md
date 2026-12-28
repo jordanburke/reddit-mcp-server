@@ -273,7 +273,7 @@ If Reddit rejects your credentials at startup, `auto` logs a warning and starts 
 
 ### Web Session Mode (no API app)
 
-**Warning: Reddit can block cookie-authenticated automation, and your account can be banned.** This mode is not an official API app and may conflict with the Reddit Responsible Builder Policy. Use it only if you accept that risk.
+**Warning:** This mode mints tokens with the client IDs of Reddit's own website and Android app, and sends a browser User-Agent by default, so Reddit sees the traffic as those apps. Reddit can block cookie-authenticated automation, and your account can be banned. This is not an official API app and may conflict with the Reddit Responsible Builder Policy. Use it only if you accept that risk.
 
 If you are signed in to reddit.com in a browser, the server can use that session instead of a registered API app. The mode is strictly opt-in: set `REDDIT_AUTH_MODE=session` and `REDDIT_SESSION_COOKIE` to the `Cookie` request header of any `www.reddit.com` request (it must contain `reddit_session`), or `REDDIT_SESSION_COOKIE_FILE` to a file holding that header. `auto` ignores the cookie.
 
@@ -282,6 +282,7 @@ How it works: the server exchanges the cookie for a ~24-hour OAuth bearer at `ac
 Caveats:
 
 - The cookie is a real credential. Keep it out of shell history, screenshots and commits; anyone holding it can act as the account.
+- The cookie must be a single line containing `reddit_session`. A malformed cookie fails at startup with an error that does not repeat its value.
 - `reddit_session` lasts about six months. If the browser signs out or the cookie expires, requests fail until you copy a fresh header.
 - Writes work through the same bearer, so `REDDIT_SAFE_MODE` still applies. The rate limit is the usual 60-100 requests per minute.
 

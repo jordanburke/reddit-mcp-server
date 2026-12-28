@@ -2202,7 +2202,9 @@ describe("RedditClient", () => {
       expect(result.isLeft()).toBe(true)
       if (result.isLeft()) {
         expect(result.value._tag).toBe("NotAuthenticatedError")
-        expect(result.value.message).toBe("Fetching your account requires REDDIT_USERNAME or a web session")
+        expect(result.value.message).toBe(
+          "Fetching your account requires REDDIT_USERNAME or a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE)",
+        )
       }
     })
   })
@@ -2297,7 +2299,9 @@ describe("RedditClient", () => {
       expect(result.isLeft()).toBe(true)
       if (result.isLeft()) {
         expect(result.value._tag).toBe("NotAuthenticatedError")
-        expect(result.value.message).toBe("Fetching saved content requires REDDIT_USERNAME or a web session")
+        expect(result.value.message).toBe(
+          "This operation requires REDDIT_USERNAME or a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE)",
+        )
       }
     })
   })

@@ -206,6 +206,135 @@ describe("RedditClient web session mode", () => {
     expect(apiInit.headers.Authorization).toBe(`Bearer ${token}`)
   })
 
+  it.each([403, 429, 500])("getMySaved returns the real /api/v1/me %i error", async (status) => {
+    const token = jwt({ sub: "t2_session", exp: Math.floor(Date.now() / 1000) + 3600 })
+    mockFetch.mockResolvedValueOnce(minted(token))
+    mockFetch.mockResolvedValueOnce({ ok: false, status, statusText: "Error" })
+
+    const result = await new RedditClient(sessionConfig).getMySaved()
+
+    const error = result.fold(
+      (e) => e,
+      () => undefined,
+    )
+    expect(error?._tag).toBe("HttpError")
+    expect(error?._tag === "HttpError" ? error.status : undefined).toBe(status)
+    expect(error?.message).toContain(`HTTP ${status}`)
+    expect(error?.message).not.toContain("requires REDDIT_USERNAME")
+  })
+
+  it("getMyOverview returns the real /api/v1/me error", async () => {
+    const token = jwt({ sub: "t2_session", exp: Math.floor(Date.now() / 1000) + 3600 })
+    mockFetch.mockResolvedValueOnce(minted(token))
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 500, statusText: "Server Error" })
+
+    const result = await new RedditClient(sessionConfig).getMyOverview()
+
+    const error = result.fold(
+      (e) => e,
+      () => undefined,
+    )
+    expect(error?._tag).toBe("HttpError")
+    expect(error?._tag === "HttpError" ? error.status : undefined).toBe(500)
+  })
+
+  it("getMySaved reports a signed-out cookie as the real error", async () => {
+    mockFetch.mockResolvedValueOnce(minted(jwt({ sub: "loid_anonymous", exp: Math.floor(Date.now() / 1000) + 3600 })))
+
+    const result = await new RedditClient(sessionConfig).getMySaved()
+
+    const error = result.fold(
+      (e) => e,
+      () => undefined,
+    )
+    expect(error?.message).toContain("signed out")
+    expect(error?.message).not.toContain("requires REDDIT_USERNAME")
+  })
+
+  it("reports a posted reply when the account lookup returns non-JSON", async () => {
+    const token = jwt({ sub: "t2_session", exp: Math.floor(Date.now() / 1000) + 3600 })
+    mockFetch.mockResolvedValueOnce(minted(token))
+    mockFetch.mockResolvedValueOnce(
+      ok({
+        json: {
+          data: {
+            things: [
+              {
+                data: {
+                  id: "c1",
+                  subreddit: "test",
+                  permalink: "/r/test/comments/x/c1",
+                },
+              },
+            ],
+          },
+        },
+      }),
+    )
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      statusText: "OK",
+      json: async () => {
+        throw new SyntaxError("Unexpected token < in JSON")
+      },
+    })
+
+    const result = await new RedditClient(sessionConfig).replyToPost("t1_parent", "hello")
+
+    expect(result.isRight()).toBe(true)
+    expect(result.orThrow().author).toBe("[unknown]")
+  })
+
+  it("reports a posted reply when the account lookup returns 500", async () => {
+    const token = jwt({ sub: "t2_session", exp: Math.floor(Date.now() / 1000) + 3600 })
+    mockFetch.mockResolvedValueOnce(minted(token))
+    mockFetch.mockResolvedValueOnce(
+      ok({
+        json: {
+          data: {
+            things: [{ data: { id: "c2", subreddit: "test", permalink: "/r/test/comments/x/c2" } }],
+          },
+        },
+      }),
+    )
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 500, statusText: "Server Error" })
+
+    const result = await new RedditClient(sessionConfig).replyToPost("t1_parent", "hello")
+
+    expect(result.isRight()).toBe(true)
+    expect(result.orThrow().author).toBe("[unknown]")
+  })
+
+  it("rejects a malformed cookie without calling fetch or repeating its value", async () => {
+    const result = await new RedditClient({
+      ...sessionConfig,
+      sessionCookie: "reddit_session=secretvalue\n token_v2=xyz",
+    }).getMySaved()
+
+    expect(mockFetch).not.toHaveBeenCalled()
+    const error = result.fold(
+      (e) => e,
+      () => undefined,
+    )
+    expect(error?.message).toContain("malformed")
+    expect(error?.message).not.toContain("secretvalue")
+    expect(error?.message).not.toContain("token_v2")
+  })
+
+  it("does not surface a raw fetch error that includes the cookie", async () => {
+    mockFetch.mockRejectedValueOnce(new TypeError("invalid header value: reddit_session=secretvalue"))
+
+    const result = await new RedditClient(sessionConfig).getMySaved()
+
+    const error = result.fold(
+      (e) => e,
+      () => undefined,
+    )
+    expect(error?.message).toContain("could not reach accounts.reddit.com")
+    expect(error?.message).not.toContain("secretvalue")
+  })
+
   it("remints the bearer after a 401 and retries once", async () => {
     const first = jwt({ sub: "t2_session", exp: Math.floor(Date.now() / 1000) + 3600 })
     const second = jwt({ sub: "t2_session", exp: Math.floor(Date.now() / 1000) + 3600, n: 2 })

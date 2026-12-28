@@ -1,4 +1,4 @@
-import { Option } from "functype"
+import { type Either, Left, Option, Right } from "functype"
 
 /** A Claude Desktop `${user_config.<key>}` placeholder that Desktop left unfilled. */
 const UNFILLED_PLACEHOLDER = /^\$\{user_config\.[^}]+\}$/
@@ -36,4 +36,27 @@ export function readArchiveMaxRetries(env: NodeJS.ProcessEnv = process.env): num
 /** True when both `REDDIT_USERNAME` and `REDDIT_PASSWORD` are set to non-blank values. */
 export function hasUserCredentials(env: NodeJS.ProcessEnv = process.env): boolean {
   return readEnv("REDDIT_USERNAME", env).isSome() && readEnv("REDDIT_PASSWORD", env).isSome()
+}
+
+const REDDIT_SESSION_COOKIE_PAIR = /(?:^|;\s*)reddit_session=/
+
+/**
+ * Validate a copied `Cookie` header for web session mode. Returns the normalized header, or an
+ * error that never repeats the cookie. A line break or other control character makes fetch reject
+ * the header, and the raw fetch error can echo the value, so a malformed cookie must be caught
+ * before it is sent anywhere.
+ */
+export function parseSessionCookie(raw: string): Either<string, string> {
+  const value = raw
+    .trim()
+    .replace(/^cookie:\s*/i, "")
+    .trim()
+  if (value === "") return Left("REDDIT_SESSION_COOKIE is empty")
+  if ([...value].some((ch) => ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127)) {
+    return Left("REDDIT_SESSION_COOKIE is malformed: it must be a single header line with no line breaks")
+  }
+  if (!REDDIT_SESSION_COOKIE_PAIR.test(value)) {
+    return Left("REDDIT_SESSION_COOKIE is malformed: it must contain a reddit_session cookie")
+  }
+  return Right(value)
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { hasUserCredentials, readArchiveMaxRetries, readEnv } from "../env"
+import { hasUserCredentials, parseSessionCookie, readArchiveMaxRetries, readEnv } from "../env"
 
 describe("readEnv", () => {
   it("returns a set value as written", () => {
@@ -41,6 +41,35 @@ describe("readArchiveMaxRetries", () => {
     ["over the limit", { REDDIT_ARCHIVE_MAX_RETRIES: "6" }, 2],
   ])("when %s", (_label, env: NodeJS.ProcessEnv, expected) => {
     expect(readArchiveMaxRetries(env)).toBe(expected)
+  })
+})
+
+describe("parseSessionCookie", () => {
+  it("accepts a copied Cookie header and strips the prefix", () => {
+    expect(parseSessionCookie("Cookie: reddit_session=abc; token_v2=xyz").orThrow()).toBe(
+      "reddit_session=abc; token_v2=xyz",
+    )
+  })
+
+  it.each([
+    ["a line break", "reddit_session=abc\n token_v2=xyz"],
+    ["a carriage return", "reddit_session=abc\r\ntoken_v2=xyz"],
+  ])("rejects %s without repeating the value", (_label, raw) => {
+    const error = parseSessionCookie(raw).fold(
+      (message) => message,
+      () => "ok",
+    )
+    expect(error).toContain("malformed")
+    expect(error).not.toContain("abc")
+    expect(error).not.toContain("token_v2")
+  })
+
+  it("rejects a cookie without reddit_session", () => {
+    expect(parseSessionCookie("token_v2=xyz").isLeft()).toBe(true)
+  })
+
+  it("rejects an empty cookie", () => {
+    expect(parseSessionCookie("   ").isLeft()).toBe(true)
   })
 })
 
