@@ -40,6 +40,11 @@ const VERSION = (typeof __VERSION__ !== "undefined" ? __VERSION__ : "0.0.0-dev")
 const BROWSER_USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6 Safari/605.1.15"
 
+// Printed at every session-mode start, before the first request to Reddit.
+const SESSION_RISK_WARNING = `[Warning] USE AT YOUR OWN RISK: Reddit may suspend or permanently ban your account for using session mode.
+[Warning] It signs in with your browser cookie and presents itself to Reddit as Reddit's own website. It is not an approved API app.
+[Warning] You alone are responsible for what happens to your account.`
+
 // Read the session cookie from REDDIT_SESSION_COOKIE or the file named by REDDIT_SESSION_COOKIE_FILE.
 // A copied "Cookie: name=value; ..." header is accepted; parseSessionCookie strips the prefix.
 function readSessionCookie(): Option<string> {
@@ -257,7 +262,6 @@ async function setupRedditClient() {
   const customUserAgent = readEnv("REDDIT_USER_AGENT").orUndefined()
   const username = readEnv("REDDIT_USERNAME").orUndefined()
   const password = readEnv("REDDIT_PASSWORD").orUndefined()
-  const rawSessionCookie = readSessionCookie()
   const authMode = readEnv("REDDIT_AUTH_MODE").getOrElse(() => "auto") as RedditAuthMode
   const safeMode = readEnv("REDDIT_SAFE_MODE").getOrElse(() => "standard") as RedditSafeMode
 
@@ -285,12 +289,12 @@ async function setupRedditClient() {
   const hasCredentials = Boolean(clientId && clientSecret)
   // Strict opt-in: the cookie is used only when session mode is requested explicitly.
   const usesSession = authMode === "session"
-  if (!usesSession && rawSessionCookie.isSome()) {
-    console.error("[Setup] REDDIT_SESSION_COOKIE is ignored unless REDDIT_AUTH_MODE=session")
+  if (!usesSession && (readEnv("REDDIT_SESSION_COOKIE").isSome() || readEnv("REDDIT_SESSION_COOKIE_FILE").isSome())) {
+    console.error("[Setup] The session cookie is ignored unless REDDIT_AUTH_MODE=session")
   }
   // Validate the cookie at startup; the error names the problem and never repeats the value.
   const sessionCookie = usesSession
-    ? rawSessionCookie.fold(
+    ? readSessionCookie().fold(
         () => {
           console.error("[Error] Session mode requires REDDIT_SESSION_COOKIE or REDDIT_SESSION_COOKIE_FILE")
           return process.exit(1)
@@ -363,12 +367,13 @@ async function setupRedditClient() {
 
   if (usesSession) {
     console.error("[Setup] Web session mode — using a signed-in browser session cookie (no API app required).")
+    console.error(SESSION_RISK_WARNING)
     console.error("[Setup] Testing the session with Reddit...")
     const isConnected = await client.checkAuthentication()
 
     if (isConnected) {
       console.error("[Setup] ✓ Web session connection successful")
-      console.error("[Setup] Using the Reddit API with a session bearer (60-100 req/min)")
+      console.error("[Setup] Using the Reddit API with a session bearer (about 100 requests per 10 minutes)")
     } else {
       console.error("[Error] ✗ Failed to authenticate with the session cookie")
       console.error(
@@ -461,7 +466,7 @@ Available capabilities:
 - Delete your own posts and comments (with authentication)
 - Analyze engagement metrics and community insights
 
-For write operations (posting, replying, editing, deleting), ensure REDDIT_USERNAME and REDDIT_PASSWORD are configured.
+For write operations (posting, replying, editing, deleting), configure REDDIT_USERNAME and REDDIT_PASSWORD, or a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE).
 
 IMPORTANT - Reddit Responsible Builder Policy compliance:
 - Data retrieved via these tools must NOT be used for AI model training without Reddit's written approval

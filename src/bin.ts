@@ -37,6 +37,7 @@ Environment Variables:
   REDDIT_USER_AGENT     Custom user agent (optional)
   REDDIT_AUTH_MODE      Authentication mode: auto, authenticated, session (default: auto; anonymous is deprecated)
   REDDIT_SESSION_COOKIE Cookie header from a signed-in reddit.com browser session (requires REDDIT_AUTH_MODE=session)
+                        USE AT YOUR OWN RISK: Reddit may suspend or permanently ban your account
   REDDIT_SESSION_COOKIE_FILE  File holding that cookie header (alternative to REDDIT_SESSION_COOKIE)
   REDDIT_SAFE_MODE      Spam protection: off, standard, strict (default: standard)
   REDDIT_BOT_DISCLOSURE Bot disclosure footer: auto, off (default: off)

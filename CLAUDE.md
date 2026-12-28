@@ -31,7 +31,7 @@ Tools marked **keyless** work without OAuth credentials via the Arctic Shift arc
 
 ### Write Tools (User Credentials Required)
 
-**IMPORTANT**: These tools require both REDDIT_USERNAME and REDDIT_PASSWORD to be configured.
+**IMPORTANT**: These tools require both REDDIT_USERNAME and REDDIT_PASSWORD to be configured, or session mode.
 
 - `create_post` - Create a new post in a subreddit (text or link); accepts optional `flair_id`/`flair_text` (from `get_post_flairs`)
 - `reply_to_post` - Post a reply to an existing Reddit post or comment
@@ -118,7 +118,7 @@ pnpm lint:fix
    - `createHttpAccess` (somamcp) decides who may call the server over HTTP; its `authenticate` is passed on every transport, because it lets stdio through
    - Shared render helpers: `formatPostSummary`, `formatUserContent`, `nextPageHint`, `sourceDisclaimer` (pages), `archiveDisclaimer` (single-item keyless tools)
    - Client setup (`setupRedditClient`) and transport startup (stdio or httpStream)
-   - `src/bin.ts` is the npx/CLI entry point: it forces stdio mode and handles `--help`/`--version`
+   - `src/bin.ts` is the npx/CLI entry point: it defaults to stdio when `TRANSPORT_TYPE` is blank, and handles `--help`/`--version`
 
 4. **Formatters** (`src/utils/formatters.ts`): Turn client types into display shapes:
    - `formatPostInfo`: a link post shows its body text and then its URL; only the body is truncated
@@ -134,7 +134,7 @@ pnpm lint:fix
 
 **Reddit is closing its public API.** Its own posts of 2026-09-30 set the dates ([r/redditdev](https://www.reddit.com/r/redditdev/comments/1wubcvf/), [r/modnews](https://www.reddit.com/r/modnews/comments/1wubgvt/)): no new API access requests from 2026-10-31; RSS feeds end 2026-11-13 (feeds checked on 2026-12-15 answered 404 "Not Found", so the server no longer uses RSS); API access starts closing for unregistered apps on 2027-01-12; public API access closes for everyone in March 2027. When that happens, the OAuth path and every write tool stop working. Arctic Shift [collects its data through Reddit's API](https://github.com/ArthurHeitmann/arctic_shift/blob/master/file_content_explanations.md), so the keyless archive may stop getting new posts then too. README.md's "Reddit is closing its public API" section is the user-facing version; keep the two in step.
 
-The server supports three authentication modes configured via `REDDIT_AUTH_MODE`:
+The server supports four authentication modes configured via `REDDIT_AUTH_MODE`:
 
 1. **auto (default)**: Uses OAuth when credentials are provided, keyless mode otherwise
    - With REDDIT_CLIENT_ID + REDDIT_CLIENT_SECRET: full API access at 60-100 req/min
@@ -151,9 +151,16 @@ The server supports three authentication modes configured via `REDDIT_AUTH_MODE`
    - Behaves identically to `auto` without credentials
    - Emits deprecation warning at startup
 
+4. **session** (opt-in, at the user's own risk): Signs in with a browser cookie from `REDDIT_SESSION_COOKIE` or `REDDIT_SESSION_COOKIE_FILE`
+   - `RedditClient.isSession`. `ensureSessionToken` exchanges the cookie for a ~24-hour bearer at `accounts.reddit.com`, using the client ID of Reddit's own website, and sends it to `oauth.reddit.com` with a browser User-Agent
+   - Reddit may ban the account. Keep the "USE AT YOUR OWN RISK" warning in the README, `.env.example`, `--help` and the startup output (`SESSION_RISK_WARNING`)
+   - The account comes from `/api/v1/me`, never `REDDIT_USERNAME`. Write tools are always on
+   - No other mode reads the cookie. `parseSessionCookie` checks it at startup; no error may repeat its value
+   - A contributor's run saw about 100 requests per 10 minutes, and 403 on nearly every search
+
 **Write operations** (create_post, reply_to_post, edit_post, edit_comment, save_content, unsave_content, delete_post, delete_comment):
 
-- Require REDDIT_USERNAME and REDDIT_PASSWORD in **any** mode
+- Require REDDIT_USERNAME and REDDIT_PASSWORD in every mode except `session`
 - Will fail gracefully with a clear error message if credentials are missing
 - Token management is handled automatically by the Reddit client
 
@@ -228,7 +235,7 @@ REDDIT_USERNAME=your_username
 REDDIT_PASSWORD=your_password
 
 # Authentication Mode (optional, defaults to 'auto'; 'anonymous' is deprecated)
-REDDIT_AUTH_MODE=auto            # Options: auto, authenticated, anonymous
+REDDIT_AUTH_MODE=auto            # Options: auto, authenticated, anonymous, session (own risk)
 
 # Safe Mode (optional, defaults to 'standard')
 REDDIT_SAFE_MODE=standard        # Options: off, standard, strict

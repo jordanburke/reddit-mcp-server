@@ -124,7 +124,7 @@ Most read tools also work without credentials. See [Keyless Mode](#keyless-mode)
 
 ### Write Tools (Require User Credentials)
 
-Write tools need Reddit's API, so they need OAuth credentials plus `REDDIT_USERNAME` and `REDDIT_PASSWORD`, or a [web session](#web-session-mode-no-api-app) (`REDDIT_SESSION_COOKIE`), which already identifies the account. Reddit closes its public API in March 2027 ([details](#reddit-is-closing-its-public-api)).
+Write tools need Reddit's API, so they need OAuth credentials plus `REDDIT_USERNAME` and `REDDIT_PASSWORD`, or a [web session](#web-session-mode-no-api-app) (`REDDIT_AUTH_MODE=session` with `REDDIT_SESSION_COOKIE`, **at your own risk**), which already identifies the account. Reddit closes its public API in March 2027 ([details](#reddit-is-closing-its-public-api)).
 
 | Tool             | Description                                    |
 | ---------------- | ---------------------------------------------- |
@@ -261,19 +261,22 @@ Reddit closed self-service OAuth app creation in November 2025, and as of 2026-1
 
 ### Mode Comparison
 
-| Mode              | Rate Limit          | Setup Required    | Tools Available                                 | Best For      |
-| ----------------- | ------------------- | ----------------- | ----------------------------------------------- | ------------- |
-| `auto` (default)  | 60-100 req/min      | OAuth credentials | All tools                                       | Most users    |
-| `authenticated`   | 60-100 req/min      | OAuth credentials | All tools                                       | Explicit mode |
-| `auto` (no creds) | Shared, free        | None              | Most read tools ([Keyless Mode](#keyless-mode)) | New users     |
-| `anonymous`       | Shared, free        | None              | Same as `auto` without credentials              | Legacy alias  |
-| `session`         | 100 / 10 min (seen) | Browser cookie    | All tools                                       | No API app    |
+| Mode              | Rate Limit          | Setup Required    | Tools Available                                                           | Best For      |
+| ----------------- | ------------------- | ----------------- | ------------------------------------------------------------------------- | ------------- |
+| `auto` (default)  | 60-100 req/min      | OAuth credentials | All tools                                                                 | Most users    |
+| `authenticated`   | 60-100 req/min      | OAuth credentials | All tools                                                                 | Explicit mode |
+| `auto` (no creds) | Shared, free        | None              | Most read tools ([Keyless Mode](#keyless-mode))                           | New users     |
+| `anonymous`       | Shared, free        | None              | Same as `auto` without credentials                                        | Legacy alias  |
+| `session`         | 100 / 10 min (seen) | Browser cookie    | All tools, but search may fail ([own risk](#web-session-mode-no-api-app)) | No API app    |
 
 If Reddit rejects your credentials at startup, `auto` logs a warning and starts anyway, and each tool call reports the error. `authenticated` and `session` exit instead.
 
 ### Web Session Mode (no API app)
 
-**Warning:** This mode mints tokens with the client ID of Reddit's own website, and sends a browser User-Agent by default, so Reddit sees the traffic as its own website. Reddit can block cookie-authenticated automation, and your account can be banned. This is not an official API app and may conflict with the Reddit Responsible Builder Policy. Use it only if you accept that risk.
+> [!CAUTION]
+> **USE AT YOUR OWN RISK. Reddit may suspend or permanently ban your account.**
+>
+> This mode signs in with your browser cookie and presents itself to Reddit as Reddit's own website: it uses that website's client ID, and sends a browser User-Agent by default. It is not an approved API app, and may conflict with Reddit's Responsible Builder Policy. You alone are responsible for what happens to your account. Don't use it with an account you can't afford to lose.
 
 If you are signed in to reddit.com in a browser, the server can use that session instead of a registered API app. The mode is strictly opt-in: set `REDDIT_AUTH_MODE=session` and `REDDIT_SESSION_COOKIE` to the `Cookie` request header of any `www.reddit.com` request (it must contain `reddit_session`), or `REDDIT_SESSION_COOKIE_FILE` to a file holding that header. `auto` ignores the cookie.
 
@@ -285,6 +288,8 @@ Caveats:
 - The cookie must be a single line containing `reddit_session`. A malformed cookie fails at startup with an error that does not repeat its value.
 - `reddit_session` lasts about six months. If the browser signs out or the cookie expires, requests fail until you copy a fresh header.
 - Writes work through the same bearer, so `REDDIT_SAFE_MODE` still applies. Reddit's rate limit for this token applies: in testing it allowed 100 requests per 10 minutes, not the 60-100 per minute of a registered app.
+- `search_reddit` may not work. In testing, Reddit refused nearly every search in this mode with a 403.
+- The write tools are always on in this mode, including delete, because the cookie signs in as you.
 
 ```json
 {

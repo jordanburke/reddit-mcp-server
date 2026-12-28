@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
-- `REDDIT_AUTH_MODE=session` with `REDDIT_SESSION_COOKIE` or `REDDIT_SESSION_COOKIE_FILE`: use a signed-in reddit.com browser session instead of a registered API app. The server mints a short-lived OAuth bearer from the cookie, refreshes it before it expires, and resolves the account from `/api/v1/me` (`REDDIT_USERNAME` is ignored). `auto` ignores the cookie, and a malformed cookie fails at startup with a message that does not repeat its value. **Warning:** this mode uses the client ID of Reddit's own website and sends a browser User-Agent by default; Reddit can block cookie-authenticated automation and ban the account
+- `REDDIT_AUTH_MODE=session` with `REDDIT_SESSION_COOKIE` or `REDDIT_SESSION_COOKIE_FILE`: use a signed-in reddit.com browser session instead of a registered API app. The server mints a short-lived OAuth bearer from the cookie, refreshes it before it expires, and resolves the account from `/api/v1/me` (`REDDIT_USERNAME` is ignored). `auto` ignores the cookie, and a malformed cookie fails at startup with a message that does not repeat its value. **USE AT YOUR OWN RISK: Reddit may suspend or permanently ban your account.** This mode presents itself to Reddit as Reddit's own website, with that website's client ID and a browser User-Agent. Search may answer 403, and Reddit allows about 100 requests per 10 minutes. Thanks to [Sheldontao](https://github.com/Sheldontao)
 
 ## [2.4.0] - 2026-12-27
 
@@ -19,6 +19,7 @@ All notable changes to this project will be documented in this file.
   - Spaces around a setting are ignored, so `HTTP_ALLOW_UNAUTHENTICATED="true "` now turns the token off
   - `HTTP_ALLOWED_HOSTS` entries with `*`, `@`, `?`, `#` or `\` are ignored with a startup warning. With a token and no readable entry left, any host name is accepted
   - The server warns at startup when `OAUTH_TOKEN` is shorter than 16 characters
+  - An unfilled Claude Desktop placeholder (`${user_config.<key>}`) in `OAUTH_TOKEN` is now used as the token itself. It used to count as unset. Set a real token
 
 ## [2.3.0] - 2026-12-26
 
