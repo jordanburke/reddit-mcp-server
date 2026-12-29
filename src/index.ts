@@ -275,23 +275,24 @@ async function setupRedditClient() {
   const authMode = readEnv("REDDIT_AUTH_MODE").getOrElse(() => "auto") as RedditAuthMode
   const safeMode = readEnv("REDDIT_SAFE_MODE").getOrElse(() => "standard") as RedditSafeMode
 
+  // These errors never repeat the value: someone may have pasted a cookie or a password there.
   // Validate auth mode
   if (!["auto", "authenticated", "anonymous", "session"].includes(authMode)) {
-    console.error(`[Error] Invalid REDDIT_AUTH_MODE: ${authMode}`)
+    console.error("[Error] Invalid REDDIT_AUTH_MODE")
     console.error("[Error] Valid options are: auto, authenticated, anonymous, session")
     process.exit(1)
   }
 
   // Validate safe mode
   if (!["off", "standard", "strict"].includes(safeMode)) {
-    console.error(`[Error] Invalid REDDIT_SAFE_MODE: ${safeMode}`)
+    console.error("[Error] Invalid REDDIT_SAFE_MODE")
     console.error("[Error] Valid options are: off, standard, strict")
     process.exit(1)
   }
 
   const sessionWrites = readEnv("REDDIT_SESSION_WRITES").getOrElse(() => "off")
   if (authMode === "session" && !["on", "off"].includes(sessionWrites)) {
-    console.error(`[Error] Invalid REDDIT_SESSION_WRITES: ${sessionWrites}`)
+    console.error("[Error] Invalid REDDIT_SESSION_WRITES")
     console.error("[Error] Valid options are: on, off")
     process.exit(1)
   }
@@ -401,7 +402,7 @@ async function setupRedditClient() {
     } else {
       console.error("[Error] ✗ Failed to authenticate with the session cookie")
       console.error(
-        "[Error] Check REDDIT_SESSION_COOKIE and REDDIT_AUTH_MODE=session; the cookie may be malformed, signed out or expired",
+        "[Error] Check the cookie in REDDIT_SESSION_COOKIE or REDDIT_SESSION_COOKIE_FILE; it may be signed out or expired",
       )
       process.exit(1)
     }
@@ -434,7 +435,7 @@ async function setupRedditClient() {
   if (usesSession) {
     console.error(
       sessionWrites === "on"
-        ? "[Setup] Write operations enabled (REDDIT_SESSION_WRITES=on): tools can post, edit and delete as your account"
+        ? "[Setup] Write operations enabled (REDDIT_SESSION_WRITES=on): tools can post, edit, save and delete as your account"
         : "[Setup] Read-only mode. Set REDDIT_SESSION_WRITES=on to enable write operations",
     )
   } else if (username !== undefined && password !== undefined) {
