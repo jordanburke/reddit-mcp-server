@@ -77,6 +77,9 @@ function listingCursor(data: { readonly [key: string]: unknown }): Pick<Page<unk
   return { ...after, ...before }
 }
 
+export const SESSION_READ_ONLY =
+  "Session mode is read-only by default. To let the write tools post, edit, save and delete as your account, set REDDIT_SESSION_WRITES=on."
+
 // Web-session mode: a signed-in browser cookie is exchanged for OAuth bearers at accounts.reddit.com.
 // This is the public client ID of Reddit's own website; the request authenticates with the session
 // cookie, not a client secret.
@@ -121,6 +124,8 @@ export class RedditClient {
   private readonly sessionCookieError?: string
   // Web-session auth: requests carry a bearer minted from the cookie, not an API app token.
   readonly isSession: boolean
+  // Session mode is read-only unless the user turns writes on.
+  readonly sessionWrites: boolean
   private readonly safeMode: SafeModeConfig
   private readonly botDisclosure: BotDisclosureConfig
   private readonly cache?: ResponseCache
@@ -157,6 +162,7 @@ export class RedditClient {
     this.hasCredentials = Boolean(this.clientId && this.clientSecret)
     // Strict opt-in: auto ignores the cookie, so only an explicit session mode uses the browser session.
     this.isSession = this.authMode === "session"
+    this.sessionWrites = this.isSession && config.sessionWrites === true
     const parsedCookie = this.isSession ? parseSessionCookie(config.sessionCookie ?? "") : undefined
     this.sessionCookie = parsedCookie?.fold(
       () => undefined,
@@ -345,11 +351,14 @@ export class RedditClient {
       throw new NotAuthenticatedError(
         "Write operations require OAuth credentials (REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET) " +
           "in addition to REDDIT_USERNAME and REDDIT_PASSWORD, or a web session " +
-          "(REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE).",
+          "(REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE and REDDIT_SESSION_WRITES=on).",
       )
     }
     // A web session already identifies the account, so no username/password is needed.
-    if (this.isSession) return
+    if (this.isSession) {
+      if (!this.sessionWrites) throw new NotAuthenticatedError(SESSION_READ_ONLY)
+      return
+    }
     if (this.username === undefined || this.password === undefined) {
       throw new NotAuthenticatedError("Write operations require REDDIT_USERNAME and REDDIT_PASSWORD")
     }

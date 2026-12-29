@@ -16,7 +16,7 @@ vi.mock("../client/reddit-client", () => {
       return Promise.resolve(true)
     },
   }
-  return { getRedditClient: () => Option(client), initializeRedditClient: () => client }
+  return { getRedditClient: () => Option(client), initializeRedditClient: () => client, SESSION_READ_ONLY: "" }
 })
 
 const RISK = "USE AT YOUR OWN RISK"
@@ -48,6 +48,22 @@ describe("session mode startup", () => {
     expect(warning).toBeGreaterThan(-1)
     expect(events.indexOf("contacted Reddit")).toBeGreaterThan(warning)
     expect(events.join("\n")).not.toContain("FAKEVALUE")
+  })
+
+  it.each([
+    [{}, "Read-only mode"],
+    [{ REDDIT_SESSION_WRITES: "on" }, "Write operations enabled"],
+  ])("reports write access with %o, and never names REDDIT_USERNAME's account", async (env, expected) => {
+    await start({
+      REDDIT_AUTH_MODE: "session",
+      REDDIT_SESSION_COOKIE: "reddit_session=FAKEVALUE",
+      REDDIT_USERNAME: "someoneelse",
+      REDDIT_PASSWORD: "pass",
+      ...env,
+    })
+
+    expect(events.join("\n")).toContain(expected)
+    expect(events.join("\n")).not.toContain("User credentials set for")
   })
 
   it("starts in anonymous mode without reading an unreadable cookie file", async () => {

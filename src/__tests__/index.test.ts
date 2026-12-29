@@ -13,6 +13,7 @@ vi.mock("somamcp/node", async (original) => ({
 vi.mock("../client/reddit-client", () => ({
   getRedditClient: () => Option(client),
   initializeRedditClient: () => client,
+  SESSION_READ_ONLY: "",
 }))
 
 const post = {

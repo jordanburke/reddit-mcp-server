@@ -44,24 +44,22 @@ const REDDIT_SESSION_COOKIE_PAIR = /(?:^|;\s*)reddit_session=/
  * Validate a copied `Cookie` header for web session mode. Returns the normalized header, or an
  * error that never repeats the cookie. A line break or other control character makes fetch reject
  * the header, and the raw fetch error can echo the value, so a malformed cookie must be caught
- * before it is sent anywhere.
+ * before it is sent anywhere. `setting` is the variable the error names.
  */
-export function parseSessionCookie(raw: string): Either<string, string> {
+export function parseSessionCookie(raw: string, setting = "REDDIT_SESSION_COOKIE"): Either<string, string> {
   const value = raw
     .trim()
     .replace(/^cookie:\s*/i, "")
     .trim()
-  if (value === "") return Left("REDDIT_SESSION_COOKIE is empty")
+  if (value === "") return Left(`${setting} is empty`)
   if ([...value].some((ch) => ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127)) {
-    return Left("REDDIT_SESSION_COOKIE is malformed: it must be a single header line with no line breaks")
+    return Left(`${setting} is malformed: it must be a single header line with no line breaks`)
   }
   if ([...value].some((ch) => ch.charCodeAt(0) > 255)) {
-    return Left(
-      "REDDIT_SESSION_COOKIE is malformed: it contains a character that a header can't carry, such as a curly quote",
-    )
+    return Left(`${setting} is malformed: it contains a character that a header can't carry, such as a curly quote`)
   }
   if (!REDDIT_SESSION_COOKIE_PAIR.test(value)) {
-    return Left("REDDIT_SESSION_COOKIE is malformed: it must contain a reddit_session cookie")
+    return Left(`${setting} is malformed: it must contain a reddit_session cookie`)
   }
   return Right(value)
 }

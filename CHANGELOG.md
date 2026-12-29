@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
-- `REDDIT_AUTH_MODE=session` with `REDDIT_SESSION_COOKIE` or `REDDIT_SESSION_COOKIE_FILE`: use a signed-in reddit.com browser session instead of a registered API app. The server mints a short-lived OAuth bearer from the cookie, refreshes it before it expires, and resolves the account from `/api/v1/me` (`REDDIT_USERNAME` is ignored). `auto` ignores the cookie, and a malformed cookie fails at startup with a message that does not repeat its value. **USE AT YOUR OWN RISK: Reddit may suspend or permanently ban your account.** This mode presents itself to Reddit as Reddit's own website, with that website's client ID and a browser User-Agent. Search may answer 403, and Reddit allows about 100 requests per 10 minutes. Thanks to [Sheldontao](https://github.com/Sheldontao)
+- `REDDIT_AUTH_MODE=session` with `REDDIT_SESSION_COOKIE` or `REDDIT_SESSION_COOKIE_FILE`: use a signed-in reddit.com browser session instead of a registered API app. The server mints a short-lived OAuth bearer from the cookie, refreshes it before it expires, and resolves the account from `/api/v1/me` (`REDDIT_USERNAME` is ignored). The mode is read-only unless `REDDIT_SESSION_WRITES=on`. `auto` ignores the cookie, and a malformed cookie fails at startup with a message that does not repeat its value. **USE AT YOUR OWN RISK: Reddit may suspend or permanently ban your account.** This mode presents itself to Reddit as Reddit's own website, with that website's client ID and a browser User-Agent. Search may answer 403, and Reddit allows about 100 requests per 10 minutes. Thanks to [Sheldontao](https://github.com/Sheldontao)
 
 ## [2.4.0] - 2026-12-27
 
