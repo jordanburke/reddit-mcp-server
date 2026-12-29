@@ -124,7 +124,7 @@ Most read tools also work without credentials. See [Keyless Mode](#keyless-mode)
 
 ### Write Tools (Require User Credentials)
 
-Write tools need Reddit's API, so they need OAuth credentials plus `REDDIT_USERNAME` and `REDDIT_PASSWORD`, or a [web session](#web-session-mode-no-api-app) (`REDDIT_AUTH_MODE=session` with `REDDIT_SESSION_COOKIE`, **at your own risk**), which already identifies the account. Reddit closes its public API in March 2027 ([details](#reddit-is-closing-its-public-api)).
+Write tools need Reddit's API, so they need OAuth credentials plus `REDDIT_USERNAME` and `REDDIT_PASSWORD`, or a [web session](#web-session-mode-no-api-app) (`REDDIT_AUTH_MODE=session` with `REDDIT_SESSION_COOKIE` and `REDDIT_SESSION_WRITES=on`, **at your own risk**), which already identifies the account. Reddit closes its public API in March 2027 ([details](#reddit-is-closing-its-public-api)).
 
 | Tool             | Description                                    |
 | ---------------- | ---------------------------------------------- |
@@ -141,23 +141,24 @@ Write tools need Reddit's API, so they need OAuth credentials plus `REDDIT_USERN
 
 ### Environment Variables
 
-| Variable                     | Required | Default        | Description                                                                                      |
-| ---------------------------- | -------- | -------------- | ------------------------------------------------------------------------------------------------ |
-| `REDDIT_CLIENT_ID`           | No       | -              | Reddit app client ID (omit for keyless mode)                                                     |
-| `REDDIT_CLIENT_SECRET`       | No       | -              | Reddit app client secret                                                                         |
-| `REDDIT_USERNAME`            | No       | -              | Reddit username (for write operations)                                                           |
-| `REDDIT_PASSWORD`            | No       | -              | Reddit password (for write operations)                                                           |
-| `REDDIT_USER_AGENT`          | No       | Auto-generated | Custom User-Agent string                                                                         |
-| `REDDIT_AUTH_MODE`           | No       | `auto`         | Authentication mode: `auto`, `authenticated`, `session` (`anonymous` deprecated)                 |
-| `REDDIT_SESSION_COOKIE`      | No       | -              | Cookie header from a signed-in reddit.com browser session (only with `REDDIT_AUTH_MODE=session`) |
-| `REDDIT_SESSION_COOKIE_FILE` | No       | -              | File holding that cookie header (alternative to `REDDIT_SESSION_COOKIE`)                         |
-| `REDDIT_SAFE_MODE`           | No       | `standard`     | Write safeguards: `off`, `standard`, `strict`                                                    |
-| `REDDIT_BOT_DISCLOSURE`      | No       | `off`          | Bot disclosure footer: `auto`, `off`                                                             |
-| `REDDIT_BOT_FOOTER`          | No       | Built-in       | Custom bot footer text (when disclosure is `auto`)                                               |
-| `REDDIT_CACHE`               | No       | `on`           | In-memory caching of read requests: `on`, `off`                                                  |
-| `REDDIT_CACHE_MAX_MB`        | No       | `50`           | Cache size cap in MB (LRU eviction beyond this)                                                  |
-| `REDDIT_MAX_RETRIES`         | No       | `3`            | Retries on HTTP 429 with Retry-After backoff (`0` to disable)                                    |
-| `REDDIT_ARCHIVE_MAX_RETRIES` | No       | `1`            | Retries of a throttled Arctic Shift query (at most `2`, `0` to disable)                          |
+| Variable                     | Required | Default        | Description                                                                                                                                             |
+| ---------------------------- | -------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `REDDIT_CLIENT_ID`           | No       | -              | Reddit app client ID (omit for keyless mode)                                                                                                            |
+| `REDDIT_CLIENT_SECRET`       | No       | -              | Reddit app client secret                                                                                                                                |
+| `REDDIT_USERNAME`            | No       | -              | Reddit username (for write operations)                                                                                                                  |
+| `REDDIT_PASSWORD`            | No       | -              | Reddit password (for write operations)                                                                                                                  |
+| `REDDIT_USER_AGENT`          | No       | Auto-generated | Custom User-Agent string                                                                                                                                |
+| `REDDIT_AUTH_MODE`           | No       | `auto`         | Authentication mode: `auto`, `authenticated`, `session` (`anonymous` deprecated)                                                                        |
+| `REDDIT_SESSION_COOKIE`      | No       | -              | Cookie header from a signed-in reddit.com browser session (only with `REDDIT_AUTH_MODE=session`). **Use at your own risk: Reddit may ban your account** |
+| `REDDIT_SESSION_COOKIE_FILE` | No       | -              | File holding that cookie header (alternative to `REDDIT_SESSION_COOKIE`)                                                                                |
+| `REDDIT_SESSION_WRITES`      | No       | `off`          | Let the write tools act as your account in session mode: `on`, `off`                                                                                    |
+| `REDDIT_SAFE_MODE`           | No       | `standard`     | Write safeguards: `off`, `standard`, `strict`                                                                                                           |
+| `REDDIT_BOT_DISCLOSURE`      | No       | `off`          | Bot disclosure footer: `auto`, `off`                                                                                                                    |
+| `REDDIT_BOT_FOOTER`          | No       | Built-in       | Custom bot footer text (when disclosure is `auto`)                                                                                                      |
+| `REDDIT_CACHE`               | No       | `on`           | In-memory caching of read requests: `on`, `off`                                                                                                         |
+| `REDDIT_CACHE_MAX_MB`        | No       | `50`           | Cache size cap in MB (LRU eviction beyond this)                                                                                                         |
+| `REDDIT_MAX_RETRIES`         | No       | `3`            | Retries on HTTP 429 with Retry-After backoff (`0` to disable)                                                                                           |
+| `REDDIT_ARCHIVE_MAX_RETRIES` | No       | `1`            | Retries of a throttled Arctic Shift query (at most `2`, `0` to disable)                                                                                 |
 
 Credentials are optional. See [Keyless Mode](#keyless-mode) for what works without them.
 
@@ -261,13 +262,13 @@ Reddit closed self-service OAuth app creation in November 2025, and as of 2026-1
 
 ### Mode Comparison
 
-| Mode              | Rate Limit          | Setup Required    | Tools Available                                                           | Best For      |
-| ----------------- | ------------------- | ----------------- | ------------------------------------------------------------------------- | ------------- |
-| `auto` (default)  | 60-100 req/min      | OAuth credentials | All tools                                                                 | Most users    |
-| `authenticated`   | 60-100 req/min      | OAuth credentials | All tools                                                                 | Explicit mode |
-| `auto` (no creds) | Shared, free        | None              | Most read tools ([Keyless Mode](#keyless-mode))                           | New users     |
-| `anonymous`       | Shared, free        | None              | Same as `auto` without credentials                                        | Legacy alias  |
-| `session`         | 100 / 10 min (seen) | Browser cookie    | All tools, but search may fail ([own risk](#web-session-mode-no-api-app)) | No API app    |
+| Mode              | Rate Limit          | Setup Required    | Tools Available                                                                                                         | Best For      |
+| ----------------- | ------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `auto` (default)  | 60-100 req/min      | OAuth credentials | All tools                                                                                                               | Most users    |
+| `authenticated`   | 60-100 req/min      | OAuth credentials | All tools                                                                                                               | Explicit mode |
+| `auto` (no creds) | Shared, free        | None              | Most read tools ([Keyless Mode](#keyless-mode))                                                                         | New users     |
+| `anonymous`       | Shared, free        | None              | Same as `auto` without credentials                                                                                      | Legacy alias  |
+| `session`         | 100 / 10 min (seen) | Browser cookie    | Read tools, and write tools with `REDDIT_SESSION_WRITES=on`; search may fail ([own risk](#web-session-mode-no-api-app)) | No API app    |
 
 If Reddit rejects your credentials at startup, `auto` logs a warning and starts anyway, and each tool call reports the error. `authenticated` and `session` exit instead.
 
@@ -287,9 +288,9 @@ Caveats:
 - The cookie is a real credential. Keep it out of shell history, screenshots and commits; anyone holding it can act as the account.
 - The cookie must be a single line containing `reddit_session`. A malformed cookie fails at startup with an error that does not repeat its value.
 - `reddit_session` lasts about six months. If the browser signs out or the cookie expires, requests fail until you copy a fresh header.
-- Writes work through the same bearer, so `REDDIT_SAFE_MODE` still applies. Reddit's rate limit for this token applies: in testing it allowed 100 requests per 10 minutes, not the 60-100 per minute of a registered app.
+- With writes on, they use the same bearer, so `REDDIT_SAFE_MODE` still applies. Reddit's rate limit for this token applies: in testing it allowed 100 requests per 10 minutes, not the 60-100 per minute of a registered app.
 - `search_reddit` may not work. In testing, Reddit refused nearly every search in this mode with a 403.
-- The write tools are always on in this mode, including delete, because the cookie signs in as you.
+- This mode is read-only by default. The cookie signs in as you, so set `REDDIT_SESSION_WRITES=on` only if you want the tools to post, edit, save and delete as your account.
 
 ```json
 {
@@ -318,7 +319,7 @@ Without OAuth credentials, reads come from the [Arctic Shift](https://github.com
 
 **Archive caveats:** scores and comment counts lag, and are often 0 or 1 on recent posts. Keyword search on large subreddits is slow, and the archive throttles it. The server waits up to 10 seconds and retries once. Set `REDDIT_ARCHIVE_MAX_RETRIES=2` for a second retry, or `0` for none. If the last try fails, the error says when to try again. Every archive result ends with a note naming the source.
 
-**Still needs OAuth:** `get_trending_subreddits`, `get_post_flairs`, `get_me`, `get_my_overview`, `get_my_saved`, `search_reddit` with `type=user`, and all write tools. A [web session](#web-session-mode-no-api-app) also provides these.
+**Still needs OAuth:** `get_trending_subreddits`, `get_post_flairs`, `get_me`, `get_my_overview`, `get_my_saved`, `search_reddit` with `type=user`, and all write tools. A [web session](#web-session-mode-no-api-app) also provides these, and the write tools only with `REDDIT_SESSION_WRITES=on`.
 
 ### Read-Only Access (OAuth)
 

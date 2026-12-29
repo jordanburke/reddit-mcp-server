@@ -31,7 +31,7 @@ Tools marked **keyless** work without OAuth credentials via the Arctic Shift arc
 
 ### Write Tools (User Credentials Required)
 
-**IMPORTANT**: These tools require both REDDIT_USERNAME and REDDIT_PASSWORD to be configured, or session mode.
+**IMPORTANT**: These tools require both REDDIT_USERNAME and REDDIT_PASSWORD to be configured, or session mode with `REDDIT_SESSION_WRITES=on`.
 
 - `create_post` - Create a new post in a subreddit (text or link); accepts optional `flair_id`/`flair_text` (from `get_post_flairs`)
 - `reply_to_post` - Post a reply to an existing Reddit post or comment
@@ -154,13 +154,13 @@ The server supports four authentication modes configured via `REDDIT_AUTH_MODE`:
 4. **session** (opt-in, at the user's own risk): Signs in with a browser cookie from `REDDIT_SESSION_COOKIE` or `REDDIT_SESSION_COOKIE_FILE`
    - `RedditClient.isSession`. `ensureSessionToken` exchanges the cookie for a ~24-hour bearer at `accounts.reddit.com`, using the client ID of Reddit's own website, and sends it to `oauth.reddit.com` with a browser User-Agent
    - Reddit may ban the account. Keep the "USE AT YOUR OWN RISK" warning in the README, `.env.example`, `--help` and the startup output (`SESSION_RISK_WARNING`)
-   - The account comes from `/api/v1/me`, never `REDDIT_USERNAME`. Write tools are always on
+   - The account comes from `/api/v1/me`, never `REDDIT_USERNAME`. Read-only unless `REDDIT_SESSION_WRITES=on`; `REDDIT_USERNAME`/`REDDIT_PASSWORD` never turn its writes on
    - No other mode reads the cookie. `parseSessionCookie` checks it at startup; no error may repeat its value
    - A contributor's run saw about 100 requests per 10 minutes, and 403 on nearly every search
 
 **Write operations** (create_post, reply_to_post, edit_post, edit_comment, save_content, unsave_content, delete_post, delete_comment):
 
-- Require REDDIT_USERNAME and REDDIT_PASSWORD in every mode except `session`
+- Require REDDIT_USERNAME and REDDIT_PASSWORD in every mode except `session`, which needs `REDDIT_SESSION_WRITES=on` instead
 - Will fail gracefully with a clear error message if credentials are missing
 - Token management is handled automatically by the Reddit client
 

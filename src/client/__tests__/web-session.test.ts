@@ -1,3 +1,4 @@
+import type { Either } from "functype"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { RedditClientConfig } from "../../types"
@@ -193,12 +194,33 @@ describe("RedditClient web session mode", () => {
     }
   })
 
-  it("allows writes without REDDIT_USERNAME and REDDIT_PASSWORD", async () => {
+  it.each([undefined, false])("refuses writes before any request when sessionWrites is %s", async (sessionWrites) => {
+    const client = new RedditClient({ ...sessionConfig, sessionWrites, username: "user", password: "pass" })
+
+    const results = [
+      await client.saveContent("t3_abc"),
+      await client.deletePost("abc"),
+      await client.editComment("abc", "text"),
+      await client.replyToPost("t3_abc", "text"),
+      await client.createPost("test", "title", "text"),
+    ]
+
+    results.forEach((result) => {
+      const message = (result as Either<Error, unknown>).fold(
+        (error) => error.message,
+        () => "succeeded",
+      )
+      expect(message).toContain("REDDIT_SESSION_WRITES=on")
+    })
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+
+  it("allows writes without REDDIT_USERNAME and REDDIT_PASSWORD when sessionWrites is on", async () => {
     const token = jwt({ sub: "t2_session", exp: Math.floor(Date.now() / 1000) + 3600 })
     mockFetch.mockResolvedValueOnce(minted(token))
     mockFetch.mockResolvedValueOnce(ok({}))
 
-    const result = await new RedditClient(sessionConfig).saveContent("t3_abc")
+    const result = await new RedditClient({ ...sessionConfig, sessionWrites: true }).saveContent("t3_abc")
 
     expect(result.isRight()).toBe(true)
     const [apiUrl, apiInit] = mockFetch.mock.calls[1]
@@ -281,7 +303,7 @@ describe("RedditClient web session mode", () => {
       },
     })
 
-    const result = await new RedditClient(sessionConfig).replyToPost("t1_parent", "hello")
+    const result = await new RedditClient({ ...sessionConfig, sessionWrites: true }).replyToPost("t1_parent", "hello")
 
     expect(result.isRight()).toBe(true)
     expect(result.orThrow().author).toBe("[unknown]")
@@ -301,7 +323,7 @@ describe("RedditClient web session mode", () => {
     )
     mockFetch.mockResolvedValueOnce({ ok: false, status: 500, statusText: "Server Error" })
 
-    const result = await new RedditClient(sessionConfig).replyToPost("t1_parent", "hello")
+    const result = await new RedditClient({ ...sessionConfig, sessionWrites: true }).replyToPost("t1_parent", "hello")
 
     expect(result.isRight()).toBe(true)
     expect(result.orThrow().author).toBe("[unknown]")

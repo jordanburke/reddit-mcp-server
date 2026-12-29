@@ -1,7 +1,10 @@
 import { Option } from "functype"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-const { events } = vi.hoisted(() => ({ events: [] as Array<string> }))
+const { events, configs } = vi.hoisted(() => ({
+  events: [] as Array<string>,
+  configs: [] as Array<{ readonly sessionWrites?: boolean }>,
+}))
 
 vi.mock("somamcp/node", async (original) => ({
   ...(await original<object>()),
@@ -16,7 +19,14 @@ vi.mock("../client/reddit-client", () => {
       return Promise.resolve(true)
     },
   }
-  return { getRedditClient: () => Option(client), initializeRedditClient: () => client }
+  return {
+    getRedditClient: () => Option(client),
+    initializeRedditClient: (config: { readonly sessionWrites?: boolean }) => {
+      configs.push(config)
+      return client
+    },
+    SESSION_READ_ONLY: "",
+  }
 })
 
 const RISK = "USE AT YOUR OWN RISK"
@@ -30,6 +40,7 @@ async function start(env: Record<string, string>): Promise<void> {
 describe("session mode startup", () => {
   beforeEach(() => {
     events.length = 0
+    configs.length = 0
     vi.resetModules()
     vi.stubEnv("REDDIT_SESSION_COOKIE", "")
     vi.stubEnv("REDDIT_SESSION_COOKIE_FILE", "")
@@ -49,6 +60,49 @@ describe("session mode startup", () => {
     expect(events.indexOf("contacted Reddit")).toBeGreaterThan(warning)
     expect(events.join("\n")).not.toContain("FAKEVALUE")
   })
+
+  it.each([
+    [{}, "Read-only mode", false],
+    [{ REDDIT_SESSION_WRITES: "off" }, "Read-only mode", false],
+    [{ REDDIT_SESSION_WRITES: "on" }, "Write operations enabled", true],
+  ])(
+    "reports write access with %o, and never names REDDIT_USERNAME's account",
+    async (env, expected, sessionWrites) => {
+      await start({
+        REDDIT_AUTH_MODE: "session",
+        REDDIT_SESSION_COOKIE: "reddit_session=FAKEVALUE",
+        REDDIT_USERNAME: "someoneelse",
+        REDDIT_PASSWORD: "pass",
+        ...env,
+      })
+
+      expect(events.join("\n")).toContain(expected)
+      expect(configs.map((config) => config.sessionWrites)).toEqual([sessionWrites])
+      expect(events.join("\n")).not.toContain("User credentials set for")
+    },
+  )
+
+  it.each(["REDDIT_SESSION_COOKIE_FILE", "REDDIT_SESSION_WRITES", "REDDIT_AUTH_MODE", "REDDIT_SAFE_MODE"])(
+    "exits without printing a cookie pasted into %s",
+    async (setting) => {
+      vi.spyOn(process, "exit").mockImplementation((code) => {
+        events.push(`exit ${code}`)
+        throw new Error("exit")
+      })
+      const env = {
+        REDDIT_AUTH_MODE: "session",
+        ...(setting === "REDDIT_SESSION_COOKIE_FILE" ? {} : { REDDIT_SESSION_COOKIE: "reddit_session=abc" }),
+        [setting]: "reddit_session=FAKEVALUE",
+      }
+      Object.entries(env).forEach(([key, value]) => vi.stubEnv(key, value))
+      await import("../index").catch(() => undefined)
+      await vi.waitFor(() => expect(events).toContain("exit 1"))
+
+      expect(events.join("\n")).toContain(setting)
+      expect(events.join("\n")).not.toContain("FAKEVALUE")
+      expect(configs).toEqual([])
+    },
+  )
 
   it("starts in anonymous mode without reading an unreadable cookie file", async () => {
     await start({ REDDIT_AUTH_MODE: "anonymous", REDDIT_SESSION_COOKIE_FILE: "/nonexistent/cookie" })

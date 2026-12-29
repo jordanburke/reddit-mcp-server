@@ -5,7 +5,7 @@ import { Option, Try } from "functype"
 import { type ContentResult, createHttpAccess, createServer } from "somamcp/node"
 import { z } from "zod"
 
-import { getRedditClient, initializeRedditClient } from "./client/reddit-client"
+import { getRedditClient, initializeRedditClient, SESSION_READ_ONLY } from "./client/reddit-client"
 import type {
   BotDisclosureConfig,
   CacheConfig,
@@ -54,7 +54,11 @@ function readSessionCookie(): Option<string> {
   if (file === undefined) return Option.none()
   const content = Try(() => readFileSync(file, "utf8")).fold(
     (error) => {
-      console.error(`[Error] Could not read REDDIT_SESSION_COOKIE_FILE ${file}: ${error.message}`)
+      // Never print the path or the message, which repeats it: someone may have pasted the cookie there.
+      const code = "code" in error ? String(error.code) : "unknown error"
+      console.error(
+        `[Error] Could not read the file named by REDDIT_SESSION_COOKIE_FILE (${code}). Set it to a file path`,
+      )
       return process.exit(1)
     },
     (value) => value,
@@ -150,13 +154,19 @@ function sourceDisclaimer(page: Page<unknown>): string {
   return page.source === "arctic" ? `${notice}${ARCHIVE_DISCLAIMER}` : notice
 }
 
-// Write tools need an account: username/password credentials, or a web session that already identifies one.
-function hasWriteAccess(client: { readonly isSession?: boolean }): boolean {
-  return hasUserCredentials() || client.isSession === true
+type WriteClient = { readonly isSession: boolean; readonly sessionWrites: boolean }
+
+// Write tools need an account: username/password credentials, or a web session with writes turned on.
+// Session mode ignores username/password, so they never turn its writes on.
+function hasWriteAccess(client: WriteClient): boolean {
+  return client.isSession ? client.sessionWrites : hasUserCredentials()
 }
 
-const WRITE_AUTH_REQUIRED =
-  "User authentication required. Set REDDIT_USERNAME and REDDIT_PASSWORD, or REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE for a web session."
+function writeAccessError(client: WriteClient): string {
+  return client.isSession
+    ? SESSION_READ_ONLY
+    : "User authentication required. Set REDDIT_USERNAME and REDDIT_PASSWORD, or use a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE and REDDIT_SESSION_WRITES=on)."
+}
 
 // Footer for single-item tools, which carry no page source: keyless reads come from the archive.
 function archiveDisclaimer(client: { readonly keyless: boolean }): string {
@@ -265,17 +275,25 @@ async function setupRedditClient() {
   const authMode = readEnv("REDDIT_AUTH_MODE").getOrElse(() => "auto") as RedditAuthMode
   const safeMode = readEnv("REDDIT_SAFE_MODE").getOrElse(() => "standard") as RedditSafeMode
 
+  // These errors never repeat the value: someone may have pasted a cookie or a password there.
   // Validate auth mode
   if (!["auto", "authenticated", "anonymous", "session"].includes(authMode)) {
-    console.error(`[Error] Invalid REDDIT_AUTH_MODE: ${authMode}`)
+    console.error("[Error] Invalid REDDIT_AUTH_MODE")
     console.error("[Error] Valid options are: auto, authenticated, anonymous, session")
     process.exit(1)
   }
 
   // Validate safe mode
   if (!["off", "standard", "strict"].includes(safeMode)) {
-    console.error(`[Error] Invalid REDDIT_SAFE_MODE: ${safeMode}`)
+    console.error("[Error] Invalid REDDIT_SAFE_MODE")
     console.error("[Error] Valid options are: off, standard, strict")
+    process.exit(1)
+  }
+
+  const sessionWrites = readEnv("REDDIT_SESSION_WRITES").getOrElse(() => "off")
+  if (authMode === "session" && !["on", "off"].includes(sessionWrites)) {
+    console.error("[Error] Invalid REDDIT_SESSION_WRITES")
+    console.error("[Error] Valid options are: on, off")
     process.exit(1)
   }
 
@@ -300,7 +318,13 @@ async function setupRedditClient() {
           return process.exit(1)
         },
         (raw) =>
-          parseSessionCookie(raw).fold(
+          parseSessionCookie(
+            raw,
+            readEnv("REDDIT_SESSION_COOKIE").fold(
+              () => "The file named by REDDIT_SESSION_COOKIE_FILE",
+              () => "REDDIT_SESSION_COOKIE",
+            ),
+          ).fold(
             (error) => {
               console.error(`[Error] ${error}`)
               return process.exit(1)
@@ -349,6 +373,7 @@ async function setupRedditClient() {
     password,
     authMode,
     sessionCookie,
+    sessionWrites: sessionWrites === "on",
     safeMode: safeModeConfig,
     botDisclosure: botDisclosureConfig,
     cache: cacheConfig,
@@ -377,7 +402,7 @@ async function setupRedditClient() {
     } else {
       console.error("[Error] ✗ Failed to authenticate with the session cookie")
       console.error(
-        "[Error] Check REDDIT_SESSION_COOKIE and REDDIT_AUTH_MODE=session; the cookie may be malformed, signed out or expired",
+        "[Error] Check the cookie in REDDIT_SESSION_COOKIE or REDDIT_SESSION_COOKIE_FILE; it may be signed out or expired",
       )
       process.exit(1)
     }
@@ -407,11 +432,15 @@ async function setupRedditClient() {
     }
   }
 
-  if (username !== undefined && password !== undefined) {
+  if (usesSession) {
+    console.error(
+      sessionWrites === "on"
+        ? "[Setup] Write operations enabled (REDDIT_SESSION_WRITES=on): tools can post, edit, save and delete as your account"
+        : "[Setup] Read-only mode. Set REDDIT_SESSION_WRITES=on to enable write operations",
+    )
+  } else if (username !== undefined && password !== undefined) {
     console.error(`[Setup] ✓ User credentials set for: ${username}`)
     console.error("[Setup] Write operations enabled (posting, replying, editing, deleting)")
-  } else if (usesSession) {
-    console.error("[Setup] Write operations enabled (web session)")
   } else {
     console.error("[Setup] Read-only mode (no user credentials)")
     console.error("[Setup] For write operations, set REDDIT_USERNAME and REDDIT_PASSWORD")
@@ -466,7 +495,7 @@ Available capabilities:
 - Delete your own posts and comments (with authentication)
 - Analyze engagement metrics and community insights
 
-For write operations (posting, replying, editing, deleting), configure REDDIT_USERNAME and REDDIT_PASSWORD, or a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE).
+For write operations (posting, replying, editing, deleting), configure REDDIT_USERNAME and REDDIT_PASSWORD, or a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE and REDDIT_SESSION_WRITES=on). Session mode is read-only unless REDDIT_SESSION_WRITES=on. It is used at the user's own risk: Reddit may suspend or permanently ban the account.
 
 IMPORTANT - Reddit Responsible Builder Policy compliance:
 - Data retrieved via these tools must NOT be used for AI model training without Reddit's written approval
@@ -507,14 +536,12 @@ server.addTool({
       () => "✗",
       () => "✓",
     )
-    const writeAccess =
-      hasUserCredentials() ||
-      client.fold(
-        () => false,
-        (c) => c.isSession,
-      )
-        ? "✓"
-        : "✗"
+    const writeAccess = client.fold(
+      () => hasUserCredentials(),
+      (c) => hasWriteAccess(c),
+    )
+      ? "✓"
+      : "✗"
 
     return Promise.resolve(`Reddit MCP Server Status:
 - Server: ✓ Running
@@ -1259,7 +1286,7 @@ ${searchResults}${nextPageHint(page.after)}${sourceDisclaimer(page)}`
 server.addTool({
   name: "create_post",
   description:
-    "Create a new text or link post in a subreddit. Mutating and NOT idempotent — each call publishes a separate post. Requires REDDIT_USERNAME and REDDIT_PASSWORD, or a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE); fails without one. Returns the new post's id and URL. Check get_subreddit_rules and get_post_flairs first, since many subreddits require a flair or reject certain content. WARNING: rapid posting or duplicate content may trigger Reddit's spam detection and account bans — enable REDDIT_SAFE_MODE=standard for rate limiting and duplicate detection.",
+    "Create a new text or link post in a subreddit. Mutating and NOT idempotent — each call publishes a separate post. Requires REDDIT_USERNAME and REDDIT_PASSWORD, or a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE and REDDIT_SESSION_WRITES=on); fails without one. Returns the new post's id and URL. Check get_subreddit_rules and get_post_flairs first, since many subreddits require a flair or reject certain content. WARNING: rapid posting or duplicate content may trigger Reddit's spam detection and account bans — enable REDDIT_SAFE_MODE=standard for rate limiting and duplicate detection.",
   annotations: {
     title: "Create Post",
     readOnlyHint: false,
@@ -1296,7 +1323,7 @@ server.addTool({
     const client = unwrapClient()
 
     if (!hasWriteAccess(client)) {
-      return toolError(WRITE_AUTH_REQUIRED)
+      return toolError(writeAccessError(client))
     }
 
     const result = await client.createPost(
@@ -1329,7 +1356,7 @@ Your post has been successfully submitted to r/${formattedPost.subreddit}.`
 server.addTool({
   name: "reply_to_post",
   description:
-    "Post a reply to an existing post or comment. Mutating and NOT idempotent — each call adds a new comment. Requires REDDIT_USERNAME and REDDIT_PASSWORD, or a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE). The parent is identified by its thing id — t3_ for a post, t1_ for a comment — so this creates both top-level and nested replies. Returns the new comment's id. Use edit_comment to change a reply you already posted. WARNING: rapid or duplicate replies may trigger Reddit's spam detection; enable REDDIT_SAFE_MODE=standard for rate limiting and duplicate detection.",
+    "Post a reply to an existing post or comment. Mutating and NOT idempotent — each call adds a new comment. Requires REDDIT_USERNAME and REDDIT_PASSWORD, or a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE and REDDIT_SESSION_WRITES=on). The parent is identified by its thing id — t3_ for a post, t1_ for a comment — so this creates both top-level and nested replies. Returns the new comment's id. Use edit_comment to change a reply you already posted. WARNING: rapid or duplicate replies may trigger Reddit's spam detection; enable REDDIT_SAFE_MODE=standard for rate limiting and duplicate detection.",
   annotations: {
     title: "Reply to Post or Comment",
     readOnlyHint: false,
@@ -1349,7 +1376,7 @@ server.addTool({
     const client = unwrapClient()
 
     if (!hasWriteAccess(client)) {
-      return toolError(WRITE_AUTH_REQUIRED)
+      return toolError(writeAccessError(client))
     }
 
     const result = await client.replyToPost(args.post_id, args.content)
@@ -1370,7 +1397,7 @@ Your reply has been successfully posted.`,
 server.addTool({
   name: "delete_post",
   description:
-    "Permanently delete one of your own posts. Mutating and destructive but idempotent — deleting an already-deleted post is a no-op. Requires REDDIT_USERNAME and REDDIT_PASSWORD, or a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE), and only works on posts authored by the authenticated account. Only affects the post you name; use delete_comment for comments. WARNING: this cannot be undone — the content is removed, though the post id remains.",
+    "Permanently delete one of your own posts. Mutating and destructive but idempotent — deleting an already-deleted post is a no-op. Requires REDDIT_USERNAME and REDDIT_PASSWORD, or a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE and REDDIT_SESSION_WRITES=on), and only works on posts authored by the authenticated account. Only affects the post you name; use delete_comment for comments. WARNING: this cannot be undone — the content is removed, though the post id remains.",
   annotations: {
     title: "Delete Post",
     readOnlyHint: false,
@@ -1389,7 +1416,7 @@ server.addTool({
     const client = unwrapClient()
 
     if (!hasWriteAccess(client)) {
-      return toolError(WRITE_AUTH_REQUIRED)
+      return toolError(writeAccessError(client))
     }
 
     const result = await client.deletePost(args.thing_id)
@@ -1407,7 +1434,7 @@ The post ${args.thing_id} has been permanently deleted from Reddit.
 server.addTool({
   name: "delete_comment",
   description:
-    "Permanently delete one of your own comments. Mutating and destructive but idempotent — deleting an already-deleted comment is a no-op. Requires REDDIT_USERNAME and REDDIT_PASSWORD, or a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE), and only works on comments authored by the authenticated account. Only affects the comment you name; use delete_post for posts. WARNING: this cannot be undone — the content is removed, though the comment id remains.",
+    "Permanently delete one of your own comments. Mutating and destructive but idempotent — deleting an already-deleted comment is a no-op. Requires REDDIT_USERNAME and REDDIT_PASSWORD, or a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE and REDDIT_SESSION_WRITES=on), and only works on comments authored by the authenticated account. Only affects the comment you name; use delete_post for posts. WARNING: this cannot be undone — the content is removed, though the comment id remains.",
   annotations: {
     title: "Delete Comment",
     readOnlyHint: false,
@@ -1426,7 +1453,7 @@ server.addTool({
     const client = unwrapClient()
 
     if (!hasWriteAccess(client)) {
-      return toolError(WRITE_AUTH_REQUIRED)
+      return toolError(writeAccessError(client))
     }
 
     const result = await client.deleteComment(args.thing_id)
@@ -1444,7 +1471,7 @@ The comment ${args.thing_id} has been permanently deleted from Reddit.
 server.addTool({
   name: "edit_post",
   description:
-    'Replace the body text of one of your own self-text posts. Mutating and idempotent (same text → same result); it overwrites the previous body. Requires REDDIT_USERNAME and REDDIT_PASSWORD, or a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE), and works only on self posts you authored — titles and link posts cannot be edited. Adds an "edited" marker. Use create_post to make a new post, or edit_comment for comments. WARNING: rapid edits may trigger spam detection; enable REDDIT_SAFE_MODE for protection.',
+    'Replace the body text of one of your own self-text posts. Mutating and idempotent (same text → same result); it overwrites the previous body. Requires REDDIT_USERNAME and REDDIT_PASSWORD, or a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE and REDDIT_SESSION_WRITES=on), and works only on self posts you authored — titles and link posts cannot be edited. Adds an "edited" marker. Use create_post to make a new post, or edit_comment for comments. WARNING: rapid edits may trigger spam detection; enable REDDIT_SAFE_MODE for protection.',
   annotations: {
     title: "Edit Post",
     readOnlyHint: false,
@@ -1466,7 +1493,7 @@ server.addTool({
     const client = unwrapClient()
 
     if (!hasWriteAccess(client)) {
-      return toolError(WRITE_AUTH_REQUIRED)
+      return toolError(writeAccessError(client))
     }
 
     const result = await client.editPost(args.thing_id, args.new_text)
@@ -1488,7 +1515,7 @@ The post ${args.thing_id} has been updated with your new content.
 server.addTool({
   name: "edit_comment",
   description:
-    'Replace the text of one of your own comments. Mutating and idempotent (same text → same result); it overwrites the previous content. Requires REDDIT_USERNAME and REDDIT_PASSWORD, or a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE), and works only on comments you authored. Adds an "edited" marker. Use reply_to_post to add a new comment, or edit_post for posts. WARNING: rapid edits may trigger spam detection; enable REDDIT_SAFE_MODE for protection.',
+    'Replace the text of one of your own comments. Mutating and idempotent (same text → same result); it overwrites the previous content. Requires REDDIT_USERNAME and REDDIT_PASSWORD, or a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE and REDDIT_SESSION_WRITES=on), and works only on comments you authored. Adds an "edited" marker. Use reply_to_post to add a new comment, or edit_post for posts. WARNING: rapid edits may trigger spam detection; enable REDDIT_SAFE_MODE for protection.',
   annotations: {
     title: "Edit Comment",
     readOnlyHint: false,
@@ -1510,7 +1537,7 @@ server.addTool({
     const client = unwrapClient()
 
     if (!hasWriteAccess(client)) {
-      return toolError(WRITE_AUTH_REQUIRED)
+      return toolError(writeAccessError(client))
     }
 
     const result = await client.editComment(args.thing_id, args.new_text)
@@ -1528,7 +1555,7 @@ The comment ${args.thing_id} has been updated with your new content.
 server.addTool({
   name: "save_content",
   description:
-    "Save a post or comment to your account (a private bookmark, listed by get_my_saved). Mutating but idempotent — saving an already-saved item is a no-op. Requires REDDIT_USERNAME and REDDIT_PASSWORD, or a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE); works on any post/comment you can see, not just your own. Accepts a full thing id (t3_ for a post, t1_ for a comment) — a bare id is treated as a post. Use unsave_content to undo.",
+    "Save a post or comment to your account (a private bookmark, listed by get_my_saved). Mutating but idempotent — saving an already-saved item is a no-op. Requires REDDIT_USERNAME and REDDIT_PASSWORD, or a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE and REDDIT_SESSION_WRITES=on); works on any post/comment you can see, not just your own. Accepts a full thing id (t3_ for a post, t1_ for a comment) — a bare id is treated as a post. Use unsave_content to undo.",
   annotations: {
     title: "Save Post or Comment",
     readOnlyHint: false,
@@ -1551,7 +1578,7 @@ server.addTool({
     const client = unwrapClient()
 
     if (!hasWriteAccess(client)) {
-      return toolError(WRITE_AUTH_REQUIRED)
+      return toolError(writeAccessError(client))
     }
 
     const result = await client.saveContent(args.thing_id, args.category)
@@ -1567,7 +1594,7 @@ ${args.thing_id} has been saved to your account. Use get_my_saved to view your s
 server.addTool({
   name: "unsave_content",
   description:
-    "Remove a post or comment from your saved items (undoes save_content). Mutating but idempotent — unsaving an item that isn't saved is a no-op. Requires REDDIT_USERNAME and REDDIT_PASSWORD, or a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE). Accepts a full thing id (t3_ for a post, t1_ for a comment) — a bare id is treated as a post.",
+    "Remove a post or comment from your saved items (undoes save_content). Mutating but idempotent — unsaving an item that isn't saved is a no-op. Requires REDDIT_USERNAME and REDDIT_PASSWORD, or a web session (REDDIT_AUTH_MODE=session with REDDIT_SESSION_COOKIE and REDDIT_SESSION_WRITES=on). Accepts a full thing id (t3_ for a post, t1_ for a comment) — a bare id is treated as a post.",
   annotations: {
     title: "Unsave Post or Comment",
     readOnlyHint: false,
@@ -1586,7 +1613,7 @@ server.addTool({
     const client = unwrapClient()
 
     if (!hasWriteAccess(client)) {
-      return toolError(WRITE_AUTH_REQUIRED)
+      return toolError(writeAccessError(client))
     }
 
     const result = await client.unsaveContent(args.thing_id)

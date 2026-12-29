@@ -50,6 +50,8 @@ export type RedditClientConfig = {
    * instead of using a registered API app. Other modes ignore it.
    */
   readonly sessionCookie?: string
+  /** Allow writes in the "session" auth mode. Off by default: a browser cookie signs in as the whole account. */
+  readonly sessionWrites?: boolean
   readonly safeMode?: SafeModeConfig
   readonly botDisclosure?: BotDisclosureConfig
   readonly cache?: CacheConfig
